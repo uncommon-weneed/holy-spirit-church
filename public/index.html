@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/app.css" />
+  <link rel="stylesheet" href="/app.css?v=2.0" />
 </head>
 <body>
   <!-- 인앱 브라우저 / iOS PWA 안내 배너 -->
@@ -48,9 +48,17 @@
       </nav>
 
       <div class="header-actions">
+        <button id="btnQuickNoticeHdr" class="quick-notice-pill" style="display:none;" type="button" onclick="openQuickNotice()" title="바로 공지 올리기">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <span>바로 공지</span>
+        </button>
         <button id="btnLargeText" class="icon-btn" type="button" title="큰 글씨 모드" onclick="toggleLargeText()">가+</button>
-        <button id="btnDarkMode" class="icon-btn" type="button" title="다크 모드" onclick="toggleDarkMode()">🌙</button>
-        <button id="btnPushSub" class="icon-btn" type="button" title="새 소식 알림 받기" onclick="subscribePush()">🔔</button>
+        <button id="btnDarkMode" class="icon-btn" type="button" title="다크 모드" aria-label="다크 모드" onclick="toggleDarkMode()">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <button id="btnPushSub" class="icon-btn" type="button" title="새 소식 알림 받기" aria-label="새 소식 알림 받기" onclick="subscribePush()">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
         <button id="btnAuth" class="auth-pill" type="button" onclick="openAuthModal()">로그인 / 가입</button>
       </div>
     </div>
@@ -70,43 +78,97 @@
   <main class="main-wrap">
     <!-- ==================== [1. 홈] ==================== -->
     <section id="view-home" class="view-section active">
-      <div class="hero" id="heroBanner">
+      <div class="hero has-photo has-default-illust" id="heroBanner">
         <div class="inline-edit-bar">
           <button class="inline-edit-btn" type="button" onclick="openInlineEdit('hero', '메인 배너 문구 수정', true)">✏️ 배너 문구 수정</button>
           <button class="inline-edit-btn" type="button" onclick="triggerSlotImageUpload('hero_image_key')">📷 배경 사진 변경</button>
-          <button class="inline-edit-btn" type="button" style="background:rgba(255,255,255,0.22); color:#fff;" onclick="clearSlotImage('hero_image_key')">기본 배경</button>
+          <button class="inline-edit-btn" type="button" style="background:rgba(255,255,255,0.2); color:#fff;" onclick="clearSlotImage('hero_image_key')">기본 일러스트</button>
         </div>
-        <div class="hero-tag">🕊️ 울산 언양 · 해외선교 공동체</div>
-        <h1 id="heroSlogan">성령의 능력으로 열방을 품는 해외선교 공동체</h1>
-        <p class="hero-verse" id="heroVerse">오직 성령이 너희에게 임하시면 너희가 권능을 받고 땅 끝까지 이르러 내 증인이 되리라 (행 1:8)</p>
-        <div class="hero-btns">
-          <button class="btn btn-gold" type="button" onclick="switchTab('about','worship')">예배·오시는 길</button>
-          <button class="btn btn-glass" type="button" onclick="switchTab('about','offering')">온라인 헌금</button>
-          <button class="btn btn-glass" type="button" onclick="openRequestModal('새가족')">새가족·기도 신청</button>
+        <div class="hero-inner">
+          <div class="hero-tag">
+            <span class="hero-tag-dot"></span>
+            <span id="heroSeasonTag">울산 언양 · 해외선교 공동체</span>
+          </div>
+          <h1 id="heroSlogan">성령의 능력으로 열방을 품는 해외선교 공동체</h1>
+          <p class="hero-verse" id="heroVerse">오직 성령이 너희에게 임하시면 너희가 권능을 받고 땅 끝까지 이르러 내 증인이 되리라 (행 1:8)</p>
+          <div class="hero-btns">
+            <button class="btn btn-gold" type="button" onclick="switchTab('about','worship')">예배·오시는 길</button>
+            <button class="btn btn-glass" type="button" onclick="switchTab('worship','주보')">이번 주 주보</button>
+            <button class="btn btn-glass" type="button" onclick="openRequestModal('새가족')">새가족·기도 신청</button>
+          </div>
         </div>
       </div>
 
-      <div class="quick-grid">
+      <!-- 수영로교회 스타일 빠른 서비스 바 (6개 핵심 메뉴 · 정제된 라인 SVG) -->
+      <div class="quick-dock">
         <button class="quick-card" type="button" onclick="switchTab('about','worship')">
-          <div class="quick-ico">⛪</div>
-          <div><div class="quick-title">예배·오시는 길</div><div class="quick-sub">주일 오전 11시 · 울산 언양</div></div>
+          <div class="quick-ico">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v5"/><path d="M9.5 4.5h5"/><path d="M5 21V11l7-4 7 4v10"/><path d="M9 21v-5a3 3 0 0 1 6 0v5"/><path d="M3 21h18"/></svg>
+          </div>
+          <div class="quick-copy"><div class="quick-title">예배·오시는 길</div><div class="quick-sub">주일 오전 11시</div></div>
         </button>
         <button class="quick-card" type="button" onclick="switchTab('worship','주보')">
-          <div class="quick-ico">📖</div>
-          <div><div class="quick-title">이번 주 주보</div><div class="quick-sub">모바일로 바로 보기</div></div>
+          <div class="quick-ico">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          </div>
+          <div class="quick-copy"><div class="quick-title">이번 주 주보</div><div class="quick-sub">모바일 열람</div></div>
         </button>
         <button class="quick-card" type="button" onclick="switchTab('worship','설교')">
-          <div class="quick-ico">🎬</div>
-          <div><div class="quick-title">설교 말씀</div><div class="quick-sub">유튜브 예배 다시보기</div></div>
+          <div class="quick-ico">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          </div>
+          <div class="quick-copy"><div class="quick-title">설교 말씀</div><div class="quick-sub">예배 다시보기</div></div>
         </button>
         <button class="quick-card" type="button" onclick="switchTab('about','offering')">
-          <div class="quick-ico">💝</div>
-          <div><div class="quick-title">온라인 헌금</div><div class="quick-sub">계좌안내 · 확인서 제출</div></div>
+          <div class="quick-ico">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </div>
+          <div class="quick-copy"><div class="quick-title">온라인 헌금</div><div class="quick-sub">확인서·영수증</div></div>
         </button>
+        <button class="quick-card" type="button" onclick="switchTab('community','해외선교')">
+          <div class="quick-ico">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <div class="quick-copy"><div class="quick-title">해외선교</div><div class="quick-sub">선교지 소식</div></div>
+        </button>
+        <button class="quick-card" type="button" onclick="switchTab('chat')">
+          <div class="quick-ico">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          </div>
+          <div class="quick-copy"><div class="quick-title">성도 교제 톡</div><div class="quick-sub">사진·실시간 나눔</div></div>
+        </button>
+      </div>
+
+      <!-- 100주년기념교회·수영로교회 스타일: 최상단 바로 공지 & 주요 알림판 -->
+      <div class="notice-board-panel">
+        <div class="notice-board-head">
+          <div class="notice-board-title-wrap">
+            <span class="eyebrow">CHURCH NOTICE</span>
+            <h2 class="notice-board-title">교회 주요 공지 · 알리는 글</h2>
+          </div>
+          <div class="notice-board-actions">
+            <button id="btnQuickNoticeHome" class="btn btn-navy btn-sm" style="display:none;" type="button" onclick="openQuickNotice()">⚡ 바로 공지 올리기</button>
+            <button class="link-more" type="button" onclick="switchTab('community','공지')">전체 공지 →</button>
+          </div>
+        </div>
+        <div id="homeNoticeBoard" class="notice-board-list"></div>
+      </div>
+
+      <!-- 한눈에 보는 예배 시간 안내 띠 -->
+      <div class="worship-glance-strip">
+        <div class="worship-glance-head">
+          <div>
+            <span class="eyebrow">WORSHIP SCHEDULE</span>
+            <strong class="worship-glance-title">예배 및 기도회 안내</strong>
+          </div>
+          <button class="link-more" type="button" onclick="switchTab('about','worship')">오시는 길 →</button>
+        </div>
+        <div id="homeWorshipGlance" class="worship-glance-grid"></div>
       </div>
 
       <div class="sec-head">
         <div>
+          <span class="eyebrow">SUNDAY SERMON</span>
           <h2 class="sec-title">최근 설교 말씀</h2>
           <p class="sec-sub">언제 어디서나 은혜의 말씀을 다시 나누세요</p>
         </div>
@@ -117,8 +179,9 @@
 
       <div class="sec-head">
         <div>
-          <h2 class="sec-title">교회 블로그 · 최근 소식 & 해외선교</h2>
-          <p class="sec-sub">알리는 글, 해외선교 현장, 성도들의 은혜 나눔</p>
+          <span class="eyebrow">NEWS & MISSION</span>
+          <h2 class="sec-title">해외선교 · 주보 · 은혜나눔</h2>
+          <p class="sec-sub">선교 현장 소식과 성도들의 따뜻한 교제 이야기</p>
         </div>
         <button class="link-more" type="button" onclick="switchTab('community','전체')">전체 보기 →</button>
       </div>
@@ -126,6 +189,7 @@
 
       <div class="sec-head">
         <div>
+          <span class="eyebrow">INTERCESSORY PRAYER</span>
           <h2 class="sec-title">함께 드리는 중보기도</h2>
           <p class="sec-sub">열방과 선교지, 성도들을 위해 아멘으로 마음을 모아주세요</p>
         </div>
@@ -245,6 +309,20 @@
             </label>
             <button type="submit" class="btn btn-navy" style="width:100%;">온라인 헌금 확인서 제출하기</button>
           </form>
+          <div id="lastOfferingReceiptBox" class="last-receipt-box" style="display:none;"></div>
+        </div>
+
+        <div class="card" style="margin-top:16px;" id="myOfferingHistoryCard">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h3 style="font-family:var(--font-serif); margin:0;">기부금 영수증 발급 · 내 헌금 내역</h3>
+              <p style="font-size:12.5px; color:var(--text-muted); margin:3px 0 0;">로그인한 성도님은 접수된 헌금별 영수증과 연간 합산 영수증을 바로 인쇄·PDF 저장하실 수 있습니다.</p>
+            </div>
+            <button id="btnAnnualReceipt" class="btn btn-gold btn-sm" style="display:none;" type="button" onclick="openAnnualReceipt()">🖨️ 연간 합산 영수증</button>
+          </div>
+          <div id="myOfferingsList">
+            <div style="font-size:13.5px; color:var(--text-muted); padding:10px 0;">로그인하시면 본인의 온라인 헌금 내역과 기부금 영수증을 확인·출력하실 수 있습니다.</div>
+          </div>
         </div>
       </div>
     </section>
@@ -343,12 +421,17 @@
       <div class="chat-shell">
         <div class="chat-head">
           <div>
-            <strong style="font-family:var(--font-serif); font-size:16px;">💬 성령의교회 성도 교제 톡</strong>
-            <div style="font-size:12px; color:var(--text-muted);">따뜻한 안부와 기도, 은혜를 실시간으로 나누는 공간</div>
+            <strong style="font-family:var(--font-serif); font-size:16px;">성령의교회 성도 교제 톡</strong>
+            <div style="font-size:12px; color:var(--text-muted);" id="chatSubInfo">따뜻한 안부·사진·기도를 실시간으로 나누는 공간 · 읽음 표시 지원</div>
           </div>
           <button class="btn btn-soft btn-sm" type="button" onclick="loadChat(false)">↻ 새로고침</button>
         </div>
         <div id="chatMessages" class="chat-messages"></div>
+        <div id="chatPhotoPreviewBar" class="chat-photo-preview-bar" style="display:none;">
+          <img id="chatPhotoPreviewImg" src="" alt="첨부 사진 미리보기" />
+          <span id="chatPhotoPreviewName" style="font-size:12.5px; color:var(--text-muted); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+          <button type="button" class="btn btn-danger btn-sm" onclick="clearChatPhoto()">취소</button>
+        </div>
         <div class="chat-quick-bar">
           <button class="chat-quick-chip" type="button" onclick="sendQuickChat('🙏 아멘! 함께 기도합니다')">🙏 아멘!</button>
           <button class="chat-quick-chip" type="button" onclick="sendQuickChat('주일 예배 때 기쁨으로 뵈어요 😊')">주일 예배 때 뵈어요</button>
@@ -356,9 +439,13 @@
           <button class="chat-quick-chip" type="button" onclick="sendQuickChat('은혜로운 말씀 감사합니다!')">말씀 감사합니다</button>
         </div>
         <form class="chat-input-bar" onsubmit="submitChat(event)">
-          <input id="chatGuestName" type="text" placeholder="이름" style="max-width:92px; display:none;" />
-          <input id="chatInput" type="text" placeholder="따뜻한 인사나 기도 나눔을 입력하세요..." maxlength="500" autocomplete="off" />
-          <button class="btn btn-navy btn-sm" type="submit">전송</button>
+          <button type="button" class="chat-photo-btn" title="사진 보내기" aria-label="사진 보내기" onclick="document.getElementById('chatPhotoInput').click()">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
+          <input type="file" id="chatPhotoInput" accept="image/*" style="display:none;" onchange="handleChatPhotoSelect(event)" />
+          <input id="chatGuestName" type="text" placeholder="이름" style="max-width:86px; display:none;" />
+          <input id="chatInput" type="text" placeholder="따뜻한 인사나 사진 설명을 입력하세요..." maxlength="500" autocomplete="off" />
+          <button id="btnChatSend" class="btn btn-navy btn-sm" type="submit">전송</button>
         </form>
       </div>
     </section>
@@ -373,14 +460,35 @@
     </footer>
   </main>
 
-  <!-- 모바일 하단 네비게이션 -->
+  <!-- 모바일 스와이프 탭 전환 피드백 인디케이터 -->
+  <div id="swipeHintPill" class="swipe-hint-pill" aria-hidden="true"></div>
+
+  <!-- 모바일 하단 네비게이션 (정제된 SVG 라인 아이콘) -->
   <nav class="mobile-nav" aria-label="모바일 하단 메뉴">
-    <button class="mob-btn active" data-tab="home" onclick="switchTab('home')"><span class="mob-ico">🏠</span>홈</button>
-    <button class="mob-btn" data-tab="about" onclick="switchTab('about')"><span class="mob-ico">⛪</span>교회·헌금</button>
-    <button class="mob-btn" data-tab="worship" onclick="switchTab('worship')"><span class="mob-ico">📖</span>말씀·주보</button>
-    <button class="mob-btn" data-tab="community" onclick="switchTab('community')"><span class="mob-ico">🌍</span>소식·선교</button>
-    <button class="mob-btn" data-tab="gallery" onclick="switchTab('gallery')"><span class="mob-ico">📷</span>갤러리</button>
-    <button class="mob-btn" data-tab="chat" onclick="switchTab('chat')"><span class="mob-ico">💬</span>성도 톡</button>
+    <button class="mob-btn active" data-tab="home" onclick="switchTab('home')">
+      <span class="mob-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg></span>
+      <span>홈</span>
+    </button>
+    <button class="mob-btn" data-tab="about" onclick="switchTab('about')">
+      <span class="mob-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v5"/><path d="M9.5 4.5h5"/><path d="M5 21V11l7-4 7 4v10"/><path d="M3 21h18"/></svg></span>
+      <span>교회·헌금</span>
+    </button>
+    <button class="mob-btn" data-tab="worship" onclick="switchTab('worship')">
+      <span class="mob-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+      <span>말씀·주보</span>
+    </button>
+    <button class="mob-btn" data-tab="community" onclick="switchTab('community')">
+      <span class="mob-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+      <span>소식·선교</span>
+    </button>
+    <button class="mob-btn" data-tab="gallery" onclick="switchTab('gallery')">
+      <span class="mob-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></span>
+      <span>갤러리</span>
+    </button>
+    <button class="mob-btn" data-tab="chat" onclick="switchTab('chat')">
+      <span class="mob-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
+      <span>성도 톡</span>
+    </button>
   </nav>
 
   <!-- ==================== [모달 1: 블로그형 글쓰기 / 수정] ==================== -->
@@ -447,8 +555,11 @@
             <div id="edPreviewStrip" class="img-preview-strip"></div>
           </div>
 
-          <label id="edPinWrap" style="display:none; align-items:center; gap:8px; font-size:13.5px; margin-bottom:14px; cursor:pointer;">
-            <input type="checkbox" id="edPinned" /> 📌 상단 중요 공지로 고정
+          <label id="edPinWrap" style="display:none; align-items:center; gap:8px; font-size:13.5px; margin-bottom:10px; cursor:pointer;">
+            <input type="checkbox" id="edPinned" /> 📌 상단 중요 공지로 고정 (홈 공지판 최상단 노출)
+          </label>
+          <label id="edPushWrap" style="display:none; align-items:center; gap:8px; font-size:13.5px; margin-bottom:14px; cursor:pointer; color:var(--navy); font-weight:600;">
+            <input type="checkbox" id="edSendPush" checked /> 🔔 등록과 동시에 전체 성도 스마트폰으로 푸시 알림 발송
           </label>
 
           <button type="submit" id="btnSubmitPost" class="btn btn-navy" style="width:100%;">저장 및 게시하기</button>
@@ -634,6 +745,11 @@
               <div class="field"><label>예금주</label><input type="text" id="setBankHolder" /></div>
             </div>
             <div class="field"><label>온라인 헌금 안내 문구</label><textarea id="setOfferingInfo" rows="2"></textarea></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="field"><label>교회 고유번호 (기부금 영수증 표기용)</label><input type="text" id="setChurchRegNo" placeholder="예: 610-82-00000" /></div>
+              <div class="field"><label>소속 교단 (기부금 영수증 표기용)</label><input type="text" id="setChurchDenom" placeholder="예: 기독교대한하나님의성회" /></div>
+            </div>
+            <div class="field"><label>메인 배너 상단 절기·표어 태그 (100주년기념교회 스타일)</label><input type="text" id="setLiturgicalSeason" placeholder="예: 대림절 · 울산 언양 해외선교 공동체" /></div>
             <div class="field"><label>유튜브 채널 주소 (선택)</label><input type="url" id="setYoutubeChannel" placeholder="https://www.youtube.com/@..." /></div>
             <label style="display:flex; align-items:center; gap:8px; font-size:13.5px; margin-bottom:14px; cursor:pointer;">
               <input type="checkbox" id="setAllowGuestGrace" /> 비회원도 '은혜나눔' 게시판 글쓰기 허용 (체크 해제 시 승인된 회원만 작성)
@@ -738,9 +854,35 @@
   </div>
   <input type="file" id="inlineSlotFileInput" accept="image/*" style="display:none;" onchange="handleSlotImageSelected(event)" />
 
+
+  <!-- ==================== [모달 8: 기부금 영수증 인쇄용 화면] ==================== -->
+  <div id="receiptModal" class="modal-backdrop receipt-modal-backdrop" onclick="if(event.target===this)closeModal('receiptModal')">
+    <div class="modal-sheet receipt-modal-sheet" style="max-width:780px;">
+      <div class="modal-head no-print">
+        <h3 class="modal-title">🖨️ 기부금 영수증 인쇄 · PDF 저장</h3>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="btn btn-navy btn-sm" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button>
+          <button type="button" onclick="closeModal('receiptModal')" style="font-size:20px;">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="receipt-helper no-print">
+          <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">
+            아래 주민등록번호·주소 칸은 <strong>인쇄 시에만 화면에 반영</strong>되며 서버에는 저장되지 않습니다.
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:8px;">
+            <input type="text" id="rcptOptRrn" placeholder="생년월일 또는 주민등록번호 (선택)" oninput="updateReceiptOptionalFields()" />
+            <input type="text" id="rcptOptAddr" placeholder="기부자 주소 (선택)" oninput="updateReceiptOptionalFields()" />
+          </div>
+        </div>
+        <div id="receiptPaper" class="receipt-paper"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- 스택형 토스트 알림 -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=2.0"></script>
 </body>
 </html>

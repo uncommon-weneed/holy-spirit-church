@@ -17,6 +17,14 @@ Cloudflare Workers + D1 + R2 기반의 **서버 유지비 0원(무료 티어)** 
 
 ---
 
+
+## v2.0 주요 업그레이드
+- **수영로교회·100주년기념교회 감성 에디토리얼 UI**: 정제된 SVG 라인 아이콘, 언더라인 네비게이션, 고급 일러스트 기본 히어로 배너(`hero-default.jpg`), 6칸 퀵 서비스 바, 한눈에 보는 예배 시간 띠
+- **바로 공지 특화 UX**: 홈 최상단 주요 공지판(`NEW` 배지 · 1탭 카톡 공유 문구 복사), 교역자·관리자 전용 **⚡ 바로 공지 올리기** 버튼(상단 고정 + 전체 성도 스마트폰 푸시 알림 동시 발송)
+- **모바일 좌우 스와이프 탭 전환**: 스마트폰에서 좌우로 쓸어넘겨 6개 메인 탭을 부드럽게 이동
+- **성도 교제 톡 읽음 표시 · 사진 전송**: 사진 자동 압축 업로드, 라이트박스 확대, 실시간 `읽음 N` 표시
+- **기부금 영수증 인쇄용 화면**: 한글·숫자 금액 병기, 교회 고유번호·교단 반영, A4 인쇄/PDF 저장 전용 서식(헌금 제출 직후 · 내 헌금 내역 · 연간 합산 · 관리자 센터 모두 지원)
+
 ## 폴더 구조 (Git 관리 최적화)
 ```text
 holy_spirit_church/
@@ -47,7 +55,7 @@ git init
 git add .
 git commit -m "성령의교회 공식 홈페이지 v1.0 초기 구성"
 git branch -M main
-git remote add origin https://github.com/jhjscope/holy-spirit-church.git
+git remote add origin https://github.com/본인계정/holy-spirit-church.git
 git push -u origin main
 ```
 
@@ -58,7 +66,7 @@ Cloudflare 대시보드(`dash.cloudflare.com`)에서 아래 2가지를 생성합
    - 생성 후 표시되는 **Database ID**를 복사해 `wrangler.json`의 `"database_id"` 칸에 붙여넣습니다.
    - *(테이블은 첫 접속 시 `_worker.js`가 자동으로 생성하므로 별도 SQL 실행이 필요 없습니다!)*
 2. **R2 Object Storage → Create bucket**
-   - 이름: `holy-spirit-church-media`
+   - 이름: `holy-spirit-church-bucket`
 
 ### 3단계: Cloudflare Workers Git 자동 배포 연결
 1. **Compute (Workers) → Workers & Pages → Create → Import a repository**에서 방금 올린 GitHub 저장소를 선택합니다.

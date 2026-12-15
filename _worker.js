@@ -107,6 +107,9 @@ const DEFAULT_SETTINGS = {
   weekly_banner: "이번 주 주일 예배 · 매주 주일 오전 11:00 | 열방을 품는 해외선교 중보기도",
   hero_image_key: "",
   pastor_image_key: "",
+  church_reg_no: "",
+  church_denomination: "기독교대한하나님의성회",
+  liturgical_season: "울산 언양 · 해외선교 공동체",
   allow_guest_grace_post: "false", // true면 비회원도 은혜나눔 작성 가능, false면 승인된 회원만 작성
 };
 
@@ -182,6 +185,7 @@ async function initDatabase(env) {
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS church_offerings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER DEFAULT 0,
       transfer_date TEXT NOT NULL,
       donor_name TEXT NOT NULL,
       phone TEXT DEFAULT '',
@@ -197,7 +201,14 @@ async function initDatabase(env) {
       author_user_id INTEGER DEFAULT 0,
       role TEXT DEFAULT 'member',
       message TEXT NOT NULL,
+      image_key TEXT DEFAULT '',
       created_at TEXT
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS church_chat_reads (
+      reader_key TEXT PRIMARY KEY,
+      reader_name TEXT DEFAULT '',
+      last_read_id INTEGER DEFAULT 0,
+      updated_at TEXT
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS church_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -217,6 +228,8 @@ async function initDatabase(env) {
     "ALTER TABLE church_prayers ADD COLUMN author_user_id INTEGER DEFAULT 0",
     "ALTER TABLE church_prayers ADD COLUMN is_private INTEGER DEFAULT 0",
     "ALTER TABLE church_push_subs ADD COLUMN user_id INTEGER DEFAULT 0",
+    "ALTER TABLE church_offerings ADD COLUMN user_id INTEGER DEFAULT 0",
+    "ALTER TABLE church_chat ADD COLUMN image_key TEXT DEFAULT ''",
   ];
   for (const sql of migrations) {
     await env.DB.prepare(sql).run().catch(() => {});
@@ -725,14 +738,18 @@ export default {
 
           logEvent(env, ctx, author, `글 작성(${category})`, title, request);
 
-          if (["공지", "주보", "설교", "해외선교"].includes(category)) {
+          const newPostId = res.meta?.last_row_id;
+          const sendPushRaw = fd.get("send_push");
+          const shouldPush = sendPushRaw === "1" || (sendPushRaw === null && ["공지", "주보", "설교", "해외선교"].includes(category));
+          if (isStaff && shouldPush) {
+            const cleanBody = content.replace(/[#*>`_-]/g, "").trim().slice(0, 80);
             sendWebPushToRole(env, ctx, "all", {
               title: `[성령의교회 ${category}] ${title}`,
-              body: content.slice(0, 70) || "새 소식이 등록되었습니다.",
-              url: "/",
+              body: cleanBody || "새 소식이 등록되었습니다.",
+              url: `/?post=${newPostId}`,
             });
           }
-          return jsonResponse({ ok: true, id: res.meta?.last_row_id });
+          return jsonResponse({ ok: true, id: newPostId, pushed: Boolean(isStaff && shouldPush) });
         }
 
         // 9) 게시글 수정 (작성자 본인 또는 관리자/교역자 — 글·사진 모두 즉시 수정)
@@ -1044,7 +1061,19 @@ export default {
           return jsonResponse({ ok: true, sent: Array.isArray(results) ? results.filter((r) => r.ok).length : 0, total: Array.isArray(results) ? results.length : 0 });
         }
 
-        // 19-A) 온라인 헌금 확인서 제출 및 관리자 처리
+        // 19-A) 온라인 헌금 확인서 제출 · 본인 내역 조회 · 관리자 처리
+        if (url.pathname === "/api/offerings/my" && request.method === "GET") {
+          if (!user) return jsonResponse({ offerings: [] });
+          const q = user.isMaster
+            ? await env.DB.prepare("SELECT * FROM church_offerings ORDER BY transfer_date DESC, id DESC LIMIT 100").all()
+            : await env.DB.prepare("SELECT * FROM church_offerings WHERE user_id = ? OR (donor_name = ? AND phone = ? AND phone != '') ORDER BY transfer_date DESC, id DESC LIMIT 100")
+                .bind(user.id, user.name || "", user.phone || "").all();
+          const list = (q.results || []).map((o) => ({
+            ...o,
+            items: (() => { try { return JSON.parse(o.items_json || "[]"); } catch (_) { return []; } })(),
+          }));
+          return jsonResponse({ offerings: list });
+        }
         if (url.pathname === "/api/offerings" && request.method === "POST") {
           const body = await request.json().catch(() => ({}));
           const transferDate = String(body.transfer_date || getKstTimestamp().slice(0, 10)).trim();
@@ -1055,16 +1084,33 @@ export default {
           if (!donorName) return jsonResponse({ error: "헌금자 성함을 입력해 주세요." }, 400);
           if (items.length === 0) return jsonResponse({ error: "헌금 내역과 금액을 1개 이상 입력해 주세요." }, 400);
           const totalAmount = items.reduce((s, it) => s + Math.max(0, Math.round(Number(it.amount) || 0)), 0);
-          await env.DB.prepare(
-            "INSERT INTO church_offerings (transfer_date, donor_name, phone, items_json, total_amount, prayer, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?)"
-          ).bind(transferDate, donorName, phone, JSON.stringify(items), totalAmount, prayer, getKstTimestamp()).run();
+          const now = getKstTimestamp();
+          const userId = user && user.id > 0 ? user.id : 0;
+          const res = await env.DB.prepare(
+            "INSERT INTO church_offerings (user_id, transfer_date, donor_name, phone, items_json, total_amount, prayer, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)"
+          ).bind(userId, transferDate, donorName, phone, JSON.stringify(items), totalAmount, prayer, now).run();
+          const newId = res.meta?.last_row_id || 0;
           logEvent(env, ctx, donorName, "온라인 헌금 확인서 제출", `${items.map((i) => i.type).join(", ")} (총 ${totalAmount.toLocaleString()}원)`, request);
           sendWebPushToRole(env, ctx, "admin", {
             title: "[온라인 헌금 확인서] 새 접수",
             body: `${donorName}님 · ${items.map((i) => i.type).join(", ")}`,
             url: "/",
           });
-          return jsonResponse({ ok: true });
+          return jsonResponse({
+            ok: true,
+            id: newId,
+            offering: {
+              id: newId,
+              transfer_date: transferDate,
+              donor_name: donorName,
+              phone,
+              items,
+              total_amount: totalAmount,
+              prayer,
+              status: "new",
+              created_at: now,
+            },
+          });
         }
         if (url.pathname === "/api/admin/offerings" && request.method === "POST") {
           if (!isAdmin) return jsonResponse({ error: "관리자 권한이 필요합니다." }, 403);
@@ -1078,26 +1124,101 @@ export default {
           return jsonResponse({ ok: true });
         }
 
-        // 19-B) 성도 교제 톡 (실시간 커뮤니티 채팅)
+        // 19-B) 성도 교제 톡 (실시간 커뮤니티 채팅 · 읽음 표시 · 사진 전송)
         if (url.pathname === "/api/chat" && request.method === "GET") {
           const afterId = Number(url.searchParams.get("after_id") || 0);
-          const q = afterId > 0
-            ? await env.DB.prepare("SELECT * FROM church_chat WHERE id > ? ORDER BY id ASC LIMIT 60").bind(afterId).all()
-            : await env.DB.prepare("SELECT * FROM (SELECT * FROM church_chat ORDER BY id DESC LIMIT 60) ORDER BY id ASC").all();
-          return jsonResponse({ messages: q.results || [] });
+          const [q, recentIdsQ, readsQ] = await Promise.all([
+            afterId > 0
+              ? env.DB.prepare("SELECT * FROM church_chat WHERE id > ? ORDER BY id ASC LIMIT 60").bind(afterId).all()
+              : env.DB.prepare("SELECT * FROM (SELECT * FROM church_chat ORDER BY id DESC LIMIT 60) ORDER BY id ASC").all(),
+            env.DB.prepare("SELECT id, author_user_id, role FROM church_chat ORDER BY id DESC LIMIT 60").all(),
+            env.DB.prepare("SELECT reader_key, reader_name, last_read_id FROM church_chat_reads ORDER BY updated_at DESC LIMIT 120").all().catch(() => ({ results: [] })),
+          ]);
+          const readers = readsQ.results || [];
+          const readCounts = {};
+          for (const row of (recentIdsQ.results || [])) {
+            const senderKey = row.role === "admin" && Number(row.author_user_id) === 0
+              ? "admin"
+              : (Number(row.author_user_id) > 0 ? `u:${row.author_user_id}` : "");
+            let cnt = 0;
+            for (const r of readers) {
+              if (Number(r.last_read_id) >= Number(row.id) && (!senderKey || r.reader_key !== senderKey)) {
+                cnt += 1;
+              }
+            }
+            readCounts[row.id] = cnt;
+          }
+          return jsonResponse({
+            messages: q.results || [],
+            read_counts: readCounts,
+            active_readers: readers.length,
+          });
+        }
+        if (url.pathname === "/api/chat/read" && request.method === "POST") {
+          const body = await request.json().catch(() => ({}));
+          const lastReadId = Math.max(0, Number(body.last_read_id || 0));
+          if (lastReadId <= 0) return jsonResponse({ ok: true });
+          const clientKey = String(body.client_id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48);
+          const readerKey = user
+            ? (user.isMaster ? "admin" : `u:${user.id}`)
+            : (clientKey ? `g:${clientKey}` : "");
+          if (!readerKey) return jsonResponse({ ok: true });
+          const readerName = user
+            ? (user.isMaster ? "관리자" : user.name)
+            : (String(body.reader_name || "방문자").trim().slice(0, 20) || "방문자");
+          await env.DB.prepare(
+            `INSERT INTO church_chat_reads (reader_key, reader_name, last_read_id, updated_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(reader_key) DO UPDATE SET
+               reader_name = excluded.reader_name,
+               last_read_id = MAX(church_chat_reads.last_read_id, excluded.last_read_id),
+               updated_at = excluded.updated_at`
+          ).bind(readerKey, readerName, lastReadId, getKstTimestamp()).run();
+          return jsonResponse({ ok: true });
         }
         if (url.pathname === "/api/chat" && request.method === "POST") {
-          const body = await request.json().catch(() => ({}));
-          const message = String(body.message || "").trim();
-          if (!message) return jsonResponse({ error: "메시지를 입력해 주세요." }, 400);
+          const ct = request.headers.get("content-type") || "";
+          let message = "";
+          let guestAuthor = "";
+          let imageKey = "";
+          if (ct.includes("multipart/form-data")) {
+            const fd = await request.formData();
+            message = String(fd.get("message") || "").trim();
+            guestAuthor = String(fd.get("author") || "").trim();
+            const file = fd.get("image");
+            if (file && typeof file === "object" && file.size > 0) {
+              if (file.size > 8 * 1024 * 1024) {
+                return jsonResponse({ error: "사진 크기는 8MB 이하만 전송할 수 있습니다." }, 400);
+              }
+              const ext = (file.name && file.name.split(".").pop()?.toLowerCase()) || "webp";
+              const safeExt = ["webp", "jpg", "jpeg", "png", "gif"].includes(ext) ? ext : "webp";
+              imageKey = `church/chat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+              await env.BUCKET.put(imageKey, file.stream(), { httpMetadata: { contentType: file.type || `image/${safeExt}` } });
+            }
+          } else {
+            const body = await request.json().catch(() => ({}));
+            message = String(body.message || "").trim();
+            guestAuthor = String(body.author || "").trim();
+          }
+          if (!message && !imageKey) return jsonResponse({ error: "메시지나 사진을 입력해 주세요." }, 400);
           if (message.length > 500) return jsonResponse({ error: "메시지는 500자 이내로 입력해 주세요." }, 400);
           const author = user
             ? (user.isMaster ? "관리자" : `${user.name}${user.duty ? " " + user.duty : ""}`)
-            : (String(body.author || "방문자").trim() || "방문자");
+            : (guestAuthor || "방문자");
           const role = user ? user.role : "guest";
-          const res = await env.DB.prepare("INSERT INTO church_chat (author, author_user_id, role, message, created_at) VALUES (?, ?, ?, ?, ?)")
-            .bind(author, user ? user.id : 0, role, message, getKstTimestamp()).run();
-          return jsonResponse({ ok: true, id: res.meta?.last_row_id });
+          const now = getKstTimestamp();
+          const res = await env.DB.prepare("INSERT INTO church_chat (author, author_user_id, role, message, image_key, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+            .bind(author, user ? user.id : 0, role, message, imageKey, now).run();
+          const newId = res.meta?.last_row_id || 0;
+          if (user && newId > 0) {
+            const rKey = user.isMaster ? "admin" : `u:${user.id}`;
+            await env.DB.prepare(
+              `INSERT INTO church_chat_reads (reader_key, reader_name, last_read_id, updated_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(reader_key) DO UPDATE SET last_read_id = MAX(church_chat_reads.last_read_id, excluded.last_read_id), updated_at = excluded.updated_at`
+            ).bind(rKey, user.isMaster ? "관리자" : user.name, newId, now).run().catch(() => {});
+          }
+          return jsonResponse({ ok: true, id: newId, image_key: imageKey });
         }
         if (url.pathname === "/api/chat" && request.method === "DELETE") {
           if (!user) return jsonResponse({ error: "로그인이 필요합니다." }, 401);
@@ -1106,6 +1227,9 @@ export default {
           if (!msg) return jsonResponse({ error: "메시지를 찾을 수 없습니다." }, 404);
           if (!isStaff && (user.id <= 0 || msg.author_user_id !== user.id)) {
             return jsonResponse({ error: "본인 메시지만 삭제할 수 있습니다." }, 403);
+          }
+          if (msg.image_key) {
+            await env.BUCKET.delete(msg.image_key).catch(() => {});
           }
           await env.DB.prepare("DELETE FROM church_chat WHERE id = ?").bind(Number(body.id)).run();
           return jsonResponse({ ok: true });

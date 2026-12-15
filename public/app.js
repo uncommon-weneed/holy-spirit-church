@@ -31,7 +31,33 @@ const state = {
   activeSlotKey: "",
   deferredInstallPrompt: null,
   compatMode: "",
+  chatPendingFile: null,
+  chatReadCounts: {},
+  chatLastMarkedId: 0,
+  myOfferings: [],
+  adminOfferings: [],
+  lastSubmittedOffering: null,
+  currentReceiptData: null,
 };
+
+const TAB_ORDER = ["home", "about", "worship", "community", "gallery", "chat"];
+const TAB_LABELS = {
+  home: "홈",
+  about: "교회·예배·헌금",
+  worship: "말씀·주보",
+  community: "소식·선교·일정",
+  gallery: "갤러리",
+  chat: "성도 톡",
+};
+
+function getChatClientId() {
+  let cid = localStorage.getItem("hs_chat_client_id");
+  if (!cid) {
+    cid = "c_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 9);
+    localStorage.setItem("hs_chat_client_id", cid);
+  }
+  return cid;
+}
 
 const OFFERING_TYPES = [
   "십일조", "주일헌금", "감사헌금", "해외선교헌금", "구제헌금",
@@ -293,13 +319,17 @@ function applySettingsToDOM() {
   document.getElementById("heroVerse").textContent = s.slogan_verse || "";
   document.getElementById("weeklyBannerText").textContent = s.weekly_banner || "이번 주 주일 예배 · 매주 주일 오전 11:00";
 
-  // 히어로 배경 사진
+  const seasonEl = document.getElementById("heroSeasonTag");
+  if (seasonEl) seasonEl.textContent = s.liturgical_season || "울산 언양 · 해외선교 공동체";
+
+  // 히어로 배경 사진 (커스텀 사진 미등록 시 고급 일러스트 기본 이미지 적용)
   const hero = document.getElementById("heroBanner");
   if (s.hero_image_key) {
     hero.classList.add("has-photo");
+    hero.classList.remove("has-default-illust");
     hero.style.backgroundImage = `url('/api/images/${encodeURIComponent(s.hero_image_key)}')`;
   } else {
-    hero.classList.remove("has-photo");
+    hero.classList.add("has-photo", "has-default-illust");
     hero.style.backgroundImage = "";
   }
 
@@ -321,6 +351,17 @@ function applySettingsToDOM() {
   document.getElementById("worshipTableBody").innerHTML = wTimes.map((w) =>
     `<tr><td><strong>${esc(w.name)}</strong></td><td>${esc(w.time)}</td><td>${esc(w.place)}</td></tr>`
   ).join("") || `<tr><td colspan="3">관리자 설정에서 예배 시간을 입력해 주세요.</td></tr>`;
+
+  const glanceWrap = document.getElementById("homeWorshipGlance");
+  if (glanceWrap) {
+    glanceWrap.innerHTML = wTimes.slice(0, 4).map((w) => `
+      <div class="worship-glance-item">
+        <div class="worship-glance-name">${esc(w.name)}</div>
+        <div class="worship-glance-time">${esc(w.time)}</div>
+        <div class="worship-glance-place">${esc(w.place)}</div>
+      </div>
+    `).join("") || `<div class="worship-glance-item">관리자 설정에서 예배 시간을 입력해 주세요.</div>`;
+  }
 
   // 오시는 길 & 지도 링크
   const addr = s.address || "울산광역시 울주군 언양읍";
@@ -359,18 +400,41 @@ function updateAuthUI() {
   document.getElementById("btnWriteWorship").style.display = state.isStaff ? "inline-flex" : "none";
   document.getElementById("btnWriteGallery").style.display = state.isStaff ? "inline-flex" : "none";
   document.getElementById("btnAddSchedule").style.display = state.isStaff ? "inline-flex" : "none";
+  const qnHdr = document.getElementById("btnQuickNoticeHdr");
+  const qnHome = document.getElementById("btnQuickNoticeHome");
+  if (qnHdr) qnHdr.style.display = state.isStaff ? "inline-flex" : "none";
+  if (qnHome) qnHome.style.display = state.isStaff ? "inline-flex" : "none";
   document.getElementById("prayerAuthorField").style.display = u ? "none" : "block";
   document.getElementById("chatGuestName").style.display = u ? "none" : "block";
+  loadMyOfferings();
 }
 
 // ============================================================================
 // [탭 전환 & 네비게이션]
 // ============================================================================
-function switchTab(tab, sub = null) {
+let _swipeHintTimer = null;
+function showSwipeHint(label) {
+  const pill = document.getElementById("swipeHintPill");
+  if (!pill) return;
+  pill.textContent = label;
+  pill.classList.add("show");
+  clearTimeout(_swipeHintTimer);
+  _swipeHintTimer = setTimeout(() => pill.classList.remove("show"), 950);
+}
+
+function switchTab(tab, sub = null, swipeDir = null) {
   state.activeTab = tab;
-  document.querySelectorAll(".view-section").forEach((el) => el.classList.toggle("active", el.id === `view-${tab}`));
+  document.querySelectorAll(".view-section").forEach((el) => {
+    el.classList.remove("swipe-from-left", "swipe-from-right");
+    const isTarget = el.id === `view-${tab}`;
+    el.classList.toggle("active", isTarget);
+    if (isTarget && swipeDir) {
+      el.classList.add(swipeDir === "left" ? "swipe-from-right" : "swipe-from-left");
+    }
+  });
   document.querySelectorAll(".pc-nav-btn, .mob-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: swipeDir ? "auto" : "smooth" });
+  if (swipeDir && TAB_LABELS[tab]) showSwipeHint(TAB_LABELS[tab]);
 
   if (tab === "about" && sub) switchAboutSub(sub);
   if (tab === "worship" && sub) filterWorship(sub);
@@ -392,6 +456,41 @@ function switchAboutSub(sub) {
   ["intro", "worship", "offering"].forEach((k) => {
     document.getElementById(`about-sub-${k}`).style.display = k === sub ? "block" : "none";
   });
+  if (sub === "offering") loadMyOfferings();
+}
+
+function initMobileSwipe() {
+  const main = document.querySelector(".main-wrap");
+  if (!main) return;
+  let sx = 0, sy = 0, st = 0, tracking = false;
+
+  main.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    if (document.querySelector(".modal-backdrop.open, .lightbox.open")) return;
+    const t = e.target;
+    if (t && t.closest("input, textarea, select, .pill-bar, .chat-quick-bar, .worship-table, .ym-picker, .editor-toolbar")) return;
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    st = Date.now();
+    tracking = true;
+  }, { passive: true });
+
+  main.addEventListener("touchend", (e) => {
+    if (!tracking || !e.changedTouches.length) return;
+    tracking = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    const dt = Date.now() - st;
+    if (dt > 650 || Math.abs(dx) < 64 || Math.abs(dy) > Math.abs(dx) * 0.72) return;
+
+    const idx = TAB_ORDER.indexOf(state.activeTab);
+    if (idx < 0) return;
+    if (dx < 0 && idx < TAB_ORDER.length - 1) {
+      switchTab(TAB_ORDER[idx + 1], null, "left");
+    } else if (dx > 0 && idx > 0) {
+      switchTab(TAB_ORDER[idx - 1], null, "right");
+    }
+  }, { passive: true });
 }
 
 // ============================================================================
@@ -426,7 +525,52 @@ function renderArticleCard(p) {
     </article>`;
 }
 
+function isRecentPost(dateStr) {
+  if (!dateStr) return false;
+  const t = new Date(dateStr.slice(0, 10)).getTime();
+  return !isNaN(t) && (Date.now() - t) <= 7 * 86400 * 1000;
+}
+
+function copyNoticeForKakao(postId, ev) {
+  if (ev) ev.stopPropagation();
+  const p = state.posts.find((x) => x.id === postId);
+  if (!p) return;
+  const churchName = state.settings.church_name || "성령의교회";
+  const url = `${location.origin}/?post=${p.id}`;
+  const snippet = stripMd(p.content).slice(0, 120);
+  const text = `[${churchName} ${p.category}] ${p.title}
+
+${snippet}${snippet.length >= 120 ? "..." : ""}
+
+자세히 보기: ${url}`;
+  copyText(text, "카톡 공유용 공지 문구가 복사되었습니다!");
+}
+
 function renderHome() {
+  // 0. 홈 최상단 주요 공지판 (바로 공지 확인)
+  const notices = state.posts
+    .filter((p) => p.category === "공지" || p.is_pinned)
+    .slice(0, 5);
+  const noticeBoard = document.getElementById("homeNoticeBoard");
+  if (noticeBoard) {
+    noticeBoard.innerHTML = notices.map((p) => {
+      const d = (p.event_date || p.created_at || "").slice(5, 10);
+      const isNew = isRecentPost(p.created_at || p.event_date);
+      return `
+        <div class="notice-row" onclick="openPostDetail(${p.id})">
+          <div class="notice-row-main">
+            <span class="notice-badge ${p.is_pinned ? "pin" : ""}">${p.is_pinned ? "중요" : esc(p.category)}</span>
+            ${isNew ? `<span class="notice-new-dot">N</span>` : ""}
+            <span class="notice-row-title">${esc(p.title)}</span>
+          </div>
+          <div class="notice-row-right">
+            <span class="notice-row-date">${esc(d)}</span>
+            <button type="button" class="notice-copy-btn" onclick="copyNoticeForKakao(${p.id}, event)" title="카톡 공유 문구 복사">공유</button>
+          </div>
+        </div>`;
+    }).join("") || `<div style="padding:14px 6px; font-size:13.5px; color:var(--text-muted);">등록된 공지가 아직 없습니다.</div>`;
+  }
+
   const sermons = state.posts.filter((p) => p.category === "설교");
   const featWrap = document.getElementById("homeFeaturedSermon");
   if (sermons.length > 0) {
@@ -454,7 +598,7 @@ function renderHome() {
   }
   document.getElementById("homeSermonList").innerHTML = sermons.slice(1, 4).map(renderArticleCard).join("");
 
-  const recent = state.posts.filter((p) => ["공지", "해외선교", "은혜나눔", "주보"].includes(p.category)).slice(0, 6);
+  const recent = state.posts.filter((p) => ["해외선교", "은혜나눔", "주보", "공지"].includes(p.category)).slice(0, 6);
   document.getElementById("homeRecentPosts").innerHTML = recent.map(renderArticleCard).join("") || `<div class="card">등록된 소식이 아직 없습니다.</div>`;
 
   const prayers = state.prayers.slice(0, 3);
@@ -658,7 +802,7 @@ async function submitOfferingForm(e) {
   }
 
   try {
-    await apiFetch("/api/offerings", {
+    const res = await apiFetch("/api/offerings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -669,11 +813,216 @@ async function submitOfferingForm(e) {
         items,
       }),
     });
+    state.lastSubmittedOffering = res.offering || null;
     showToast("온라인 헌금 확인서가 안전하게 접수되었습니다. 감사합니다!", "success");
+    const box = document.getElementById("lastOfferingReceiptBox");
+    if (box && state.lastSubmittedOffering) {
+      box.style.display = "flex";
+      box.innerHTML = `
+        <div style="font-size:13.5px;">
+          <strong>✅ 방금 접수된 헌금 확인서</strong> (₩${Number(state.lastSubmittedOffering.total_amount || 0).toLocaleString()})
+        </div>
+        <button type="button" class="btn btn-navy btn-sm" onclick="openReceiptModal(state.lastSubmittedOffering)">🖨️ 기부금 영수증 보기·인쇄</button>
+      `;
+    }
     document.getElementById("offPrayer").value = "";
     document.getElementById("offeringItemsWrap").innerHTML = "";
     addOfferingRow("십일조");
+    loadMyOfferings();
   } catch (err) { showToast(err.message, "error"); }
+}
+
+async function loadMyOfferings() {
+  const wrap = document.getElementById("myOfferingsList");
+  const annualBtn = document.getElementById("btnAnnualReceipt");
+  if (!wrap) return;
+  if (!state.currentUser) {
+    state.myOfferings = [];
+    if (annualBtn) annualBtn.style.display = "none";
+    wrap.innerHTML = `<div style="font-size:13.5px; color:var(--text-muted); padding:8px 0;">로그인하시면 본인의 온라인 헌금 내역과 기부금 영수증을 확인·출력하실 수 있습니다.</div>`;
+    return;
+  }
+  try {
+    const d = await apiFetch("/api/offerings/my");
+    state.myOfferings = d.offerings || [];
+    if (annualBtn) annualBtn.style.display = state.myOfferings.length > 0 ? "inline-flex" : "none";
+    wrap.innerHTML = state.myOfferings.map((o, idx) => `
+      <div class="my-offering-row">
+        <div>
+          <div style="font-weight:700; font-size:14px;">${esc(o.transfer_date)} · ₩${Number(o.total_amount || 0).toLocaleString()}</div>
+          <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${(o.items || []).map((it) => `${esc(it.type)} ₩${Number(it.amount).toLocaleString()}`).join(" / ")}</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="status-badge ${o.status === "done" ? "status-approved" : "status-pending"}">${o.status === "done" ? "확인완료" : "접수됨"}</span>
+          <button type="button" class="btn btn-soft btn-sm" onclick="openReceiptModal(state.myOfferings[${idx}])">🖨️ 영수증</button>
+        </div>
+      </div>
+    `).join("") || `<div style="font-size:13.5px; color:var(--text-muted); padding:8px 0;">접수된 온라인 헌금 내역이 아직 없습니다.</div>`;
+  } catch (_) {}
+}
+
+function numberToKoreanCurrency(num) {
+  const n = Math.floor(Math.max(0, Number(num) || 0));
+  if (n === 0) return "영";
+  const digits = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+  const smallUnits = ["", "십", "백", "천"];
+  const bigUnits = ["", "만", "억", "조"];
+  let res = "";
+  let unitIdx = 0;
+  let temp = n;
+  while (temp > 0) {
+    const chunk = temp % 10000;
+    if (chunk > 0) {
+      let part = "";
+      let c = chunk;
+      for (let i = 0; i < 4 && c > 0; i++) {
+        const d = c % 10;
+        if (d > 0) part = digits[d] + smallUnits[i] + part;
+        c = Math.floor(c / 10);
+      }
+      res = part + bigUnits[unitIdx] + res;
+    }
+    temp = Math.floor(temp / 10000);
+    unitIdx++;
+  }
+  return res;
+}
+
+function openReceiptModal(offering, isAnnual = false) {
+  if (!offering) return;
+  state.currentReceiptData = { offering, isAnnual };
+  const s = state.settings || {};
+  const today = new Date().toISOString().slice(0, 10);
+  const year = (offering.transfer_date || today).slice(0, 4);
+  const serial = isAnnual
+    ? `HSC-${year}-SUM`
+    : `HSC-${year}-${String(offering.id || 1).padStart(4, "0")}`;
+  const fullName = s.former_name ? `${s.church_name || "성령의교회"} (${s.former_name})` : (s.church_name || "성령의교회");
+  const total = Number(offering.total_amount || 0);
+  const krAmount = numberToKoreanCurrency(total);
+
+  const rows = (offering.items || []).map((it) => `
+    <tr>
+      <td style="text-align:center;">${esc(it.date || offering.transfer_date || today)}</td>
+      <td style="text-align:center;">종교단체 기부금 (코드 41)</td>
+      <td>${esc(it.type)}</td>
+      <td class="num">₩${Number(it.amount || 0).toLocaleString()}</td>
+    </tr>
+  `).join("");
+
+  const paper = document.getElementById("receiptPaper");
+  paper.innerHTML = `
+    <div class="rcpt-top-meta">
+      <span>일련번호: <strong>${esc(serial)}</strong></span>
+      <span>[종교단체 지정기부금 확인서 · 출력용]</span>
+    </div>
+    <h2 class="rcpt-title">기 부 금 영 수 증</h2>
+    <div class="rcpt-subtitle">${isAnnual ? `${esc(year)}년도 연간 합산 기부 내역` : "온라인 헌금 확인서 기반 기부금 영수증"}</div>
+
+    <div class="rcpt-sec-label">1. 기부자</div>
+    <table class="rcpt-table">
+      <tr>
+        <th>성 명</th>
+        <td>${esc(offering.donor_name || "")}</td>
+        <th>생년월일 / 주민번호</th>
+        <td id="rcptRrnCell"></td>
+      </tr>
+      <tr>
+        <th>연 락 처</th>
+        <td>${esc(offering.phone || "-")}</td>
+        <th>주 소</th>
+        <td id="rcptAddrCell"></td>
+      </tr>
+    </table>
+
+    <div class="rcpt-sec-label">2. 기부금 단체</div>
+    <table class="rcpt-table">
+      <tr>
+        <th>단 체 명</th>
+        <td>${esc(fullName)}</td>
+        <th>고 유 번 호</th>
+        <td>${esc(s.church_reg_no || "(교회 고유번호 기재)")}</td>
+      </tr>
+      <tr>
+        <th>소 속 교 단</th>
+        <td>${esc(s.church_denomination || "기독교대한하나님의성회")}</td>
+        <th>대 표 자</th>
+        <td>${esc(s.pastor_name || "담임목사")}</td>
+      </tr>
+      <tr>
+        <th>소 재 지</th>
+        <td colspan="3">${esc(s.address || "울산광역시 울주군 언양읍")} ${s.phone ? `(${esc(s.phone)})` : ""}</td>
+      </tr>
+    </table>
+
+    <div class="rcpt-sec-label">3. 기부 내용</div>
+    <table class="rcpt-table items">
+      <thead>
+        <tr>
+          <th style="width:18%;">기부일자</th>
+          <th style="width:28%;">기부금 유형</th>
+          <th>헌금 구분 (적요)</th>
+          <th style="width:22%;">금액 (원)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+      </tbody>
+    </table>
+
+    <div class="rcpt-total-bar">
+      <span>합 계 금 액</span>
+      <span>일금 ${esc(krAmount)}원정 (₩${total.toLocaleString()})</span>
+    </div>
+
+    <div class="rcpt-footer">
+      <div style="font-size:13.5px; margin-bottom:10px;">
+        「소득세법」 제34조 및 같은 법 시행규칙에 따라 위와 같이 기부금을 수령하였음을 확인합니다.
+      </div>
+      <div style="font-size:13px; color:#334155;">발급일자: ${esc(today)}</div>
+      <div class="rcpt-sign-row">
+        <span>${esc(fullName)} 대표자 ${esc((s.pastor_name || "담임목사").replace(/\(.*?\)/g, "").trim())}</span>
+        <span class="rcpt-stamp-box">교회<br/>직인</span>
+      </div>
+    </div>
+  `;
+  updateReceiptOptionalFields();
+  openModal("receiptModal");
+}
+
+function updateReceiptOptionalFields() {
+  const rrn = document.getElementById("rcptOptRrn")?.value.trim() || "";
+  const addr = document.getElementById("rcptOptAddr")?.value.trim() || "";
+  const rrnCell = document.getElementById("rcptRrnCell");
+  const addrCell = document.getElementById("rcptAddrCell");
+  if (rrnCell) rrnCell.textContent = rrn;
+  if (addrCell) addrCell.textContent = addr;
+}
+
+function openAnnualReceipt() {
+  if (!state.myOfferings || state.myOfferings.length === 0) {
+    return showToast("출력할 헌금 내역이 없습니다.", "error");
+  }
+  const thisYear = new Date().getFullYear().toString();
+  const yearList = state.myOfferings.filter((o) => String(o.transfer_date || "").startsWith(thisYear));
+  const targetList = yearList.length > 0 ? yearList : state.myOfferings;
+  const flatItems = [];
+  let total = 0;
+  for (const o of targetList) {
+    for (const it of (o.items || [])) {
+      flatItems.push({ date: o.transfer_date, type: it.type, amount: it.amount });
+      total += Number(it.amount || 0);
+    }
+  }
+  const first = targetList[0];
+  openReceiptModal({
+    id: 0,
+    transfer_date: first.transfer_date,
+    donor_name: first.donor_name || state.currentUser?.name || "",
+    phone: first.phone || state.currentUser?.phone || "",
+    items: flatItems,
+    total_amount: total,
+  }, true);
 }
 
 // ============================================================================
@@ -724,6 +1073,12 @@ function openEditorModal(defaultCat = null, editPost = null) {
 
   document.getElementById("edAuthorWrap").style.display = state.currentUser ? "none" : "block";
   document.getElementById("edPinWrap").style.display = state.isStaff ? "flex" : "none";
+  const pushWrap = document.getElementById("edPushWrap");
+  const pushChk = document.getElementById("edSendPush");
+  if (pushWrap && pushChk) {
+    pushWrap.style.display = (state.isStaff && !editPost) ? "flex" : "none";
+    pushChk.checked = ["공지", "주보", "설교", "해외선교"].includes(sel.value);
+  }
   setEditorPreview(false);
   updateEditorFields();
   onEditorInput();
@@ -731,8 +1086,21 @@ function openEditorModal(defaultCat = null, editPost = null) {
   openModal("editorModal");
 }
 
+function openQuickNotice() {
+  openEditorModal("공지", null);
+  const pin = document.getElementById("edPinned");
+  const push = document.getElementById("edSendPush");
+  if (pin) pin.checked = true;
+  if (push) push.checked = true;
+  setTimeout(() => document.getElementById("edTitle")?.focus(), 120);
+}
+
 function updateEditorFields() {
   const cat = document.getElementById("edCategory").value;
+  const pushChk = document.getElementById("edSendPush");
+  if (pushChk && !document.getElementById("edPostId").value) {
+    pushChk.checked = ["공지", "주보", "설교", "해외선교"].includes(cat);
+  }
   document.getElementById("edSermonFields").style.display = cat === "설교" ? "block" : "none";
   document.getElementById("edDateFields").style.display = ["일정", "설교", "주보", "해외선교"].includes(cat) ? "block" : "none";
 }
@@ -820,6 +1188,9 @@ async function submitPost(e) {
     fd.append("event_date", document.getElementById("edDate").value);
     fd.append("event_end_date", document.getElementById("edEndDate").value);
     fd.append("is_pinned", document.getElementById("edPinned").checked ? "1" : "0");
+  if (!postId && document.getElementById("edSendPush")) {
+    fd.append("send_push", document.getElementById("edSendPush").checked ? "1" : "0");
+  }
     state.pendingFiles.forEach((p) => fd.append("images", p.file));
 
     await apiFetch("/api/posts", { method: editId ? "PUT" : "POST", body: fd });
@@ -1013,59 +1384,143 @@ async function submitRequestForm(e) {
 }
 
 // ============================================================================
-// [실시간 성도 교제 톡]
+// [실시간 성도 교제 톡 (읽음 표시 · 사진 전송)]
 // ============================================================================
+function updateChatReadBadges(readCounts) {
+  if (!readCounts) return;
+  state.chatReadCounts = Object.assign(state.chatReadCounts || {}, readCounts);
+  document.querySelectorAll("[data-read-id]").forEach((el) => {
+    const id = el.dataset.readId;
+    const cnt = Number(state.chatReadCounts[id] || 0);
+    el.textContent = cnt > 0 ? `읽음 ${cnt}` : "";
+  });
+}
+
+async function markChatRead(lastId) {
+  if (!lastId || lastId <= state.chatLastMarkedId) return;
+  state.chatLastMarkedId = lastId;
+  const guestName = document.getElementById("chatGuestName")?.value.trim() || "방문자";
+  try {
+    await apiFetch("/api/chat/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        last_read_id: lastId,
+        client_id: getChatClientId(),
+        reader_name: guestName,
+      }),
+    });
+  } catch (_) {}
+}
+
 async function loadChat(incremental = false) {
   try {
     const q = incremental && state.chatLastId > 0 ? `?after_id=${state.chatLastId}` : "";
     const data = await apiFetch(`/api/chat${q}`);
     const msgs = data.messages || [];
+    const readCounts = data.read_counts || {};
     const box = document.getElementById("chatMessages");
+    const subInfo = document.getElementById("chatSubInfo");
+    if (subInfo && typeof data.active_readers === "number" && data.active_readers > 0) {
+      subInfo.textContent = `따뜻한 안부·사진·기도 나눔 · 최근 참여 성도 ${data.active_readers}명`;
+    }
     if (!incremental) {
       box.innerHTML = "";
       state.chatLastId = 0;
     }
     if (msgs.length === 0 && !incremental) {
-      box.innerHTML = `<div style="text-align:center; color:var(--text-muted); margin:auto;">첫 인사를 남겨 성도들과 따뜻한 교제를 시작해 보세요 😊</div>`;
+      box.innerHTML = `<div style="text-align:center; color:var(--text-muted); margin:auto;">첫 인사나 사진을 남겨 성도들과 따뜻한 교제를 시작해 보세요 😊</div>`;
       return;
+    }
+    if (msgs.length > 0 && box.firstElementChild && !box.firstElementChild.classList.contains("chat-bubble-wrap")) {
+      box.innerHTML = "";
     }
     for (const m of msgs) {
       state.chatLastId = Math.max(state.chatLastId, m.id);
       const isMine = state.currentUser && ((state.currentUser.isMaster && m.role === "admin") || (state.currentUser.id > 0 && m.author_user_id === state.currentUser.id));
       const canDel = state.isStaff || isMine;
+      const imgUrl = m.image_key ? `/api/images/${encodeURIComponent(m.image_key)}` : "";
+      const readCnt = Number(readCounts[m.id] || 0);
       const div = document.createElement("div");
       div.className = `chat-bubble-wrap ${isMine ? "mine" : ""}`;
       div.innerHTML = `
         <div class="chat-author">${esc(m.author)} ${m.role === "admin" ? "⭐" : ""}</div>
-        <div class="chat-bubble">${esc(m.message)}</div>
-        <div class="chat-time">${esc((m.created_at || "").slice(11, 16))} ${canDel ? `<button type="button" style="color:var(--danger); margin-left:4px;" onclick="deleteChatMsg(${m.id})">삭제</button>` : ""}</div>`;
+        <div class="chat-bubble">
+          ${imgUrl ? `<div class="chat-img-wrap"><img class="chat-img" src="${imgUrl}" alt="첨부 사진" loading="lazy" onclick="openLightbox(['${imgUrl}'], 0)" /></div>` : ""}
+          ${m.message ? `<div>${esc(m.message)}</div>` : ""}
+        </div>
+        <div class="chat-time">
+          ${esc((m.created_at || "").slice(11, 16))}
+          <span class="chat-read-badge" data-read-id="${m.id}">${readCnt > 0 ? `읽음 ${readCnt}` : ""}</span>
+          ${canDel ? `<button type="button" style="color:var(--danger); margin-left:4px;" onclick="deleteChatMsg(${m.id})">삭제</button>` : ""}
+        </div>`;
       box.appendChild(div);
     }
+    updateChatReadBadges(readCounts);
     if (msgs.length > 0) box.scrollTop = box.scrollHeight;
+    if (state.chatLastId > 0 && state.activeTab === "chat") {
+      markChatRead(state.chatLastId);
+    }
   } catch (_) {}
+}
+
+async function handleChatPhotoSelect(e) {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const compressed = await compressImage(file, 1280, 0.82);
+    state.chatPendingFile = compressed;
+    const bar = document.getElementById("chatPhotoPreviewBar");
+    const img = document.getElementById("chatPhotoPreviewImg");
+    const nameEl = document.getElementById("chatPhotoPreviewName");
+    if (img) img.src = URL.createObjectURL(compressed);
+    if (nameEl) nameEl.textContent = `${compressed.name} (${Math.round(compressed.size / 1024)}KB)`;
+    if (bar) bar.style.display = "flex";
+  } catch (_) {
+    showToast("사진을 불러오지 못했습니다.", "error");
+  }
+}
+
+function clearChatPhoto() {
+  state.chatPendingFile = null;
+  const bar = document.getElementById("chatPhotoPreviewBar");
+  if (bar) bar.style.display = "none";
 }
 
 async function submitChat(e) {
   e.preventDefault();
   const inp = document.getElementById("chatInput");
   const msg = inp.value.trim();
-  if (!msg) return;
+  if (!msg && !state.chatPendingFile) return;
   inp.value = "";
-  await postChatMessage(msg);
+  await postChatMessage(msg, state.chatPendingFile);
 }
 
-async function sendQuickChat(msg) { await postChatMessage(msg); }
+async function sendQuickChat(msg) { await postChatMessage(msg, null); }
 
-async function postChatMessage(message) {
+async function postChatMessage(message, photoFile = null) {
+  const btn = document.getElementById("btnChatSend");
+  if (btn) btn.disabled = true;
   try {
     const guestName = document.getElementById("chatGuestName").value.trim();
-    await apiFetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, author: guestName || "성도" }),
-    });
+    if (photoFile) {
+      const fd = new FormData();
+      fd.append("message", message || "");
+      fd.append("author", guestName || "성도");
+      fd.append("image", photoFile, photoFile.name || "chat.jpg");
+      await apiFetch("/api/chat", { method: "POST", body: fd });
+      clearChatPhoto();
+    } else {
+      await apiFetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, author: guestName || "성도" }),
+      });
+    }
     await loadChat(true);
   } catch (err) { showToast(err.message, "error"); }
+  finally { if (btn) btn.disabled = false; }
 }
 
 async function deleteChatMsg(id) {
@@ -1322,8 +1777,9 @@ async function loadAdminDashboard() {
         </div>
       </div>`).join("") || `<div class="card" style="text-align:center; color:var(--text-muted);">가입한 회원이 아직 없습니다.</div>`;
 
-    // 2. 온라인 헌금 확인서
-    document.getElementById("adm-tab-offerings").innerHTML = (d.offerings || []).map((o) => `
+    // 2. 온라인 헌금 확인서 (기부금 영수증 인쇄 버튼 포함)
+    state.adminOfferings = d.offerings || [];
+    document.getElementById("adm-tab-offerings").innerHTML = state.adminOfferings.map((o, idx) => `
       <div class="card" style="margin-bottom:10px; padding:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
           <strong>💝 ${esc(o.donor_name)} · ₩${Number(o.total_amount || 0).toLocaleString()}</strong>
@@ -1332,7 +1788,8 @@ async function loadAdminDashboard() {
         <div style="font-size:12.5px; color:var(--text-muted); margin:4px 0;">이체일: ${esc(o.transfer_date)} ${o.phone ? `· 📞 ${esc(o.phone)}` : ""}</div>
         <div style="font-size:13px; margin:6px 0;">${(o.items || []).map((it) => `${esc(it.type)} ₩${Number(it.amount).toLocaleString()}`).join(" / ")}</div>
         ${o.prayer ? `<div style="font-size:13px; background:var(--surface-2); padding:8px 10px; border-radius:8px; margin:6px 0;">🙏 ${esc(o.prayer)}</div>` : ""}
-        <div style="display:flex; gap:6px; margin-top:8px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+          <button class="btn btn-gold btn-sm" type="button" onclick="openReceiptModal(state.adminOfferings[${idx}])">🖨️ 영수증 인쇄</button>
           ${o.status === "new" ? `<button class="btn btn-navy btn-sm" type="button" onclick="adminOfferingAction(${o.id},'done')">확인 완료</button>` : ""}
           <button class="btn btn-danger btn-sm" type="button" onclick="adminOfferingAction(${o.id},'delete')">삭제</button>
         </div>
@@ -1410,6 +1867,9 @@ function fillSettingsForm() {
   document.getElementById("setBankAccount").value = s.bank_account || "";
   document.getElementById("setBankHolder").value = s.bank_holder || "";
   document.getElementById("setOfferingInfo").value = s.offering_info || "";
+  if (document.getElementById("setChurchRegNo")) document.getElementById("setChurchRegNo").value = s.church_reg_no || "";
+  if (document.getElementById("setChurchDenom")) document.getElementById("setChurchDenom").value = s.church_denomination || "기독교대한하나님의성회";
+  if (document.getElementById("setLiturgicalSeason")) document.getElementById("setLiturgicalSeason").value = s.liturgical_season || "";
   document.getElementById("setYoutubeChannel").value = s.youtube_channel_url || "";
   document.getElementById("setAllowGuestGrace").checked = s.allow_guest_grace_post === "true";
   document.getElementById("setNewAdminPw").value = "";
@@ -1449,6 +1909,9 @@ async function saveChurchSettings(e) {
     bank_account: document.getElementById("setBankAccount").value.trim(),
     bank_holder: document.getElementById("setBankHolder").value.trim(),
     offering_info: document.getElementById("setOfferingInfo").value.trim(),
+    church_reg_no: (document.getElementById("setChurchRegNo")?.value || "").trim(),
+    church_denomination: (document.getElementById("setChurchDenom")?.value || "").trim(),
+    liturgical_season: (document.getElementById("setLiturgicalSeason")?.value || "").trim(),
     youtube_channel_url: document.getElementById("setYoutubeChannel").value.trim(),
     allow_guest_grace_post: document.getElementById("setAllowGuestGrace").checked ? "true" : "false",
   };
@@ -1522,10 +1985,14 @@ function toggleLargeText() {
   showToast(on ? "큰 글씨 모드가 켜졌습니다." : "기본 글씨 크기로 돌아왔습니다.");
 }
 
+const ICON_SUN_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`;
+const ICON_MOON_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
 function toggleDarkMode() {
   const on = document.body.classList.toggle("dark-mode");
   localStorage.setItem("hs_dark_mode", on ? "1" : "0");
-  document.getElementById("btnDarkMode").textContent = on ? "☀️" : "🌙";
+  const dm = document.getElementById("btnDarkMode");
+  if (dm) dm.innerHTML = on ? ICON_SUN_SVG : ICON_MOON_SVG;
 }
 
 function openModal(id) {
@@ -1565,9 +2032,10 @@ document.addEventListener("DOMContentLoaded", () => {
   if (localStorage.getItem("hs_dark_mode") === "1") {
     document.body.classList.add("dark-mode");
     const dm = document.getElementById("btnDarkMode");
-    if (dm) dm.textContent = "☀️";
+    if (dm) dm.innerHTML = ICON_SUN_SVG;
   }
   initBrowserCompat();
+  initMobileSwipe();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
