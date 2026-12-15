@@ -115,6 +115,11 @@ const DEFAULT_SETTINGS = {
   church_denomination: "기독교대한하나님의성회",
   liturgical_season: "기독교대한하나님의성회 · 울산 언양",
   allow_guest_grace_post: "false", // true면 비회원도 일반나눔/자유게시판 작성 가능, false면 승인된 회원만 작성
+  hero_visible: "true",
+  hero_autoplay: "true",
+  hero_interval: "5500",
+  board_categories: "[{\"id\": \"공지사항\", \"label\": \"공지사항\", \"visible\": true, \"showOnHome\": true, \"staffOnly\": true, \"system\": true}, {\"id\": \"자유게시판\", \"label\": \"자유게시판\", \"visible\": true, \"showOnHome\": true, \"staffOnly\": false, \"system\": true}, {\"id\": \"일반나눔\", \"label\": \"일반나눔\", \"visible\": true, \"showOnHome\": true, \"staffOnly\": false, \"system\": true}, {\"id\": \"해외선교\", \"label\": \"해외선교\", \"visible\": true, \"showOnHome\": true, \"staffOnly\": true, \"system\": true}, {\"id\": \"행사사진\", \"label\": \"행사사진\", \"visible\": true, \"showOnHome\": true, \"staffOnly\": true, \"system\": true}, {\"id\": \"새가족·환영\", \"label\": \"새가족·환영\", \"visible\": true, \"showOnHome\": false, \"staffOnly\": false, \"system\": false}, {\"id\": \"찬양·경배\", \"label\": \"찬양·경배\", \"visible\": true, \"showOnHome\": false, \"staffOnly\": true, \"system\": false}, {\"id\": \"다음세대\", \"label\": \"다음세대(교육부)\", \"visible\": true, \"showOnHome\": false, \"staffOnly\": true, \"system\": false}, {\"id\": \"구역·소그룹\", \"label\": \"구역·소그룹\", \"visible\": true, \"showOnHome\": false, \"staffOnly\": false, \"system\": false}, {\"id\": \"선교후원·구제\", \"label\": \"선교후원·구제\", \"visible\": false, \"showOnHome\": false, \"staffOnly\": true, \"system\": false}]",
+  popups_json: "[]",
 };
 
 async function initDatabase(env) {
@@ -708,6 +713,22 @@ export default {
           return jsonResponse({ ok: true, key });
         }
 
+        // 7-C) 관리자 범용 이미지 업로드 (팝업 이미지 등)
+        if (url.pathname === "/api/admin/upload-image" && request.method === "POST") {
+          if (!isAdmin) return jsonResponse({ error: "관리자 권한이 필요합니다." }, 403);
+          const fd = await request.formData();
+          const file = fd.get("image");
+          if (!file || typeof file !== "object" || file.size === 0) {
+            return jsonResponse({ error: "이미지 파일을 선택해 주세요." }, 400);
+          }
+          const ext = (file.name && file.name.split(".").pop()?.toLowerCase()) || "webp";
+          const safeExt = ["webp", "jpg", "jpeg", "png", "gif"].includes(ext) ? ext : "webp";
+          const key = `church/popup_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${safeExt}`;
+          await env.BUCKET.put(key, file.stream(), { httpMetadata: { contentType: file.type || `image/${safeExt}` } });
+          logEvent(env, ctx, user.name, "팝업/배너 이미지 업로드", key, request);
+          return jsonResponse({ ok: true, key });
+        }
+
 
         // 8) 게시글 작성 (공지/주보/설교/해외선교/일정/갤러리 = 교역자·관리자, 은혜나눔 = 승인회원 또는 설정에 따라 비회원)
         if (url.pathname === "/api/posts" && request.method === "POST") {
@@ -724,12 +745,21 @@ export default {
 
           if (!title) return jsonResponse({ error: "제목을 입력해 주세요." }, 400);
 
-          const staffOnlyCats = new Set(["공지사항", "공지", "주보", "설교", "해외선교", "일정", "행사사진", "갤러리"]);
-          if (staffOnlyCats.has(category) && !isStaff) {
+          // 동적 카테고리 권한 확인
+          let dynCats = [];
+          try {
+            const catRow = await env.DB.prepare("SELECT value FROM church_settings WHERE key = 'board_categories'").first().catch(() => null);
+            dynCats = JSON.parse(catRow?.value || DEFAULT_SETTINGS.board_categories || "[]");
+          } catch (_) { dynCats = []; }
+          const matchedCat = dynCats.find((c) => c.id === category || c.label === category);
+          const fixedStaffCats = new Set(["주보", "설교", "일정", "공지", "갤러리"]);
+          const isStaffOnlyCat = fixedStaffCats.has(category) || (matchedCat ? Boolean(matchedCat.staffOnly) : !["자유게시판", "일반나눔", "은혜나눔"].includes(category));
+
+          if (isStaffOnlyCat && !isStaff) {
             return jsonResponse({ error: "이 게시판은 관리자 또는 교역자만 작성할 수 있습니다." }, 403);
           }
 
-          if (["자유게시판", "일반나눔", "은혜나눔"].includes(category) && !user) {
+          if (!isStaffOnlyCat && !user) {
             const allowGuestRow = await env.DB.prepare("SELECT value FROM church_settings WHERE key = 'allow_guest_grace_post'").first().catch(() => null);
             if (allowGuestRow?.value !== "true") {
               return jsonResponse({ error: "성도 소통 게시판 글쓰기는 승인된 회원 로그인 후 이용하실 수 있습니다." }, 403);
@@ -780,10 +810,11 @@ export default {
         if (url.pathname === "/api/posts" && request.method === "PUT") {
           if (!user) return jsonResponse({ error: "로그인이 필요합니다." }, 401);
           const ct = request.headers.get("Content-Type") || "";
-          let id, title, content, eventDate, eventEndDate, youtubeUrl, scripture, isPinnedRaw, keepKeys = null, newFiles = [];
+          let id, newCategory, title, content, eventDate, eventEndDate, youtubeUrl, scripture, isPinnedRaw, keepKeys = null, newFiles = [];
           if (ct.includes("multipart/form-data")) {
             const fd = await request.formData();
             id = Number(fd.get("id"));
+            newCategory = String(fd.get("category") || "").trim();
             title = String(fd.get("title") || "").trim();
             content = String(fd.get("content") || "").trim();
             eventDate = fd.get("event_date");
@@ -799,6 +830,7 @@ export default {
           } else {
             const body = await request.json().catch(() => ({}));
             id = Number(body.id);
+            newCategory = String(body.category || "").trim();
             title = String(body.title || "").trim();
             content = String(body.content || "").trim();
             eventDate = body.event_date;
@@ -836,19 +868,16 @@ export default {
           }
 
           const isPinned = isStaff ? (isPinnedRaw ? 1 : 0) : post.is_pinned;
+          const finalCategory = (isStaff && newCategory) ? newCategory : post.category;
           await env.DB.prepare(
-            `UPDATE church_posts SET title = ?, content = ?, event_date = ?, event_end_date = ?, youtube_url = ?, scripture = ?, image_keys = ?, is_pinned = ?, updated_at = ? WHERE id = ?`
+            `UPDATE church_posts SET category = ?, title = ?, content = ?, event_date = ?, event_end_date = ?, youtube_url = ?, scripture = ?, image_keys = ?, is_pinned = ?, updated_at = ? WHERE id = ?`
           ).bind(
-            title,
-            content,
-            String(eventDate ?? post.event_date ?? ""),
-            String(eventEndDate ?? post.event_end_date ?? ""),
-            String(youtubeUrl ?? post.youtube_url ?? ""),
-            String(scripture ?? post.scripture ?? ""),
-            JSON.stringify(finalKeys),
-            isPinned,
-            getKstTimestamp(),
-            id
+            finalCategory, title, content,
+            eventDate !== null && eventDate !== undefined ? String(eventDate) : post.event_date,
+            eventEndDate !== null && eventEndDate !== undefined ? String(eventEndDate) : post.event_end_date,
+            youtubeUrl !== null && youtubeUrl !== undefined ? String(youtubeUrl) : post.youtube_url,
+            scripture !== null && scripture !== undefined ? String(scripture) : post.scripture,
+            JSON.stringify(finalKeys), isPinned, getKstTimestamp(), id
           ).run();
 
           logEvent(env, ctx, user.name, "글/사진 수정", `${post.category}: ${title}`, request);

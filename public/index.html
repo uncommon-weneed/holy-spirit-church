@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/app.css?v=3.0" />
+  <link rel="stylesheet" href="/app.css?v=4.0" />
 </head>
 <body>
   <!-- 인앱 브라우저 / iOS PWA 안내 배너 -->
@@ -78,10 +78,19 @@
   <main class="main-wrap">
     <!-- ==================== [1. 홈] ==================== -->
     <section id="view-home" class="view-section active">
+      <!-- 관리자·교역자 빠른 실행 바 (로그인 시에만 표시) -->
+      <div id="homeAdminQuickBar" class="admin-quick-bar" style="display:none;">
+        <button type="button" class="aq-btn gold" onclick="openQuickNotice()">⚡ 바로 공지</button>
+        <button type="button" class="aq-btn" onclick="openEditorModal('주보')">📖 주보 올리기</button>
+        <button type="button" class="aq-btn" onclick="openAdminModal('banner')">🖼 배너·팝업 관리</button>
+        <button type="button" class="aq-btn" onclick="openAdminModal('categories')">📂 카테고리 관리</button>
+        <button type="button" class="aq-btn" onclick="openAdminModal('members')">⚙️ 통합 센터</button>
+      </div>
+
       <!-- 2장 자동 전환 시네마틱 히어로 슬라이더 (딥그린 × 클래식 골드) -->
       <div class="hero-slider" id="heroSlider">
         <div class="inline-edit-bar hero-admin-bar">
-          <button class="inline-edit-btn" type="button" onclick="openInlineEdit('hero', 'Daily Grace · 배너 문구 수정', true)">✏️ Daily Grace 수정</button>
+          <button class="inline-edit-btn" type="button" onclick="openAdminModal('banner')">⚙️ 배너·팝업 설정</button>
           <button class="inline-edit-btn" type="button" onclick="triggerSlotImageUpload('hero_image_key')">📷 1번 배너</button>
           <button class="inline-edit-btn" type="button" onclick="triggerSlotImageUpload('hero_image_key_2')">📷 2번 배너</button>
           <button class="inline-edit-btn" type="button" style="background:rgba(255,255,255,0.2); color:#fff;" onclick="clearSlotImage('hero_image_key')">기본 일러스트</button>
@@ -139,25 +148,25 @@
           <div class="quick-ico">
             <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v5"/><path d="M9.5 4.5h5"/><path d="M5 21V11l7-4 7 4v10"/><path d="M9 21v-5a3 3 0 0 1 6 0v5"/><path d="M3 21h18"/></svg>
           </div>
-          <div class="quick-copy"><div class="quick-title">예배·오시는 길</div><div class="quick-sub">주일 오전 11시</div></div>
+          <div class="quick-copy"><div class="quick-title">예배·오시는 길</div><div class="quick-sub">시간표·지도</div></div>
         </button>
         <button class="quick-card" type="button" onclick="switchTab('worship','주보')">
           <div class="quick-ico">
             <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
           </div>
-          <div class="quick-copy"><div class="quick-title">이번 주 주보</div><div class="quick-sub">모바일 열람</div></div>
-        </button>
-        <button class="quick-card" type="button" onclick="switchTab('worship','설교')">
-          <div class="quick-ico">
-            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-          </div>
-          <div class="quick-copy"><div class="quick-title">설교 말씀</div><div class="quick-sub">예배 다시보기</div></div>
+          <div class="quick-copy"><div class="quick-title">이번 주 주보</div><div class="quick-sub">가로 3단 열람</div></div>
         </button>
         <button class="quick-card" type="button" onclick="switchTab('community','공지사항')">
           <div class="quick-ico">
             <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           </div>
           <div class="quick-copy"><div class="quick-title">공지사항</div><div class="quick-sub">교회 주요 소식</div></div>
+        </button>
+        <button class="quick-card" type="button" onclick="switchTab('community','자유게시판')">
+          <div class="quick-ico">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </div>
+          <div class="quick-copy"><div class="quick-title">자유게시판</div><div class="quick-sub">성도 소통 공간</div></div>
         </button>
         <button class="quick-card" type="button" onclick="switchTab('about','offering')">
           <div class="quick-ico">
@@ -173,75 +182,62 @@
         </button>
       </div>
 
-      <!-- [홈 섹션 1] 최상단 바로 공지사항 보드 -->
-      <div class="notice-board-panel">
+      <!-- [홈 섹션 1] 최상단 바로 공지사항 보드 (5개씩 페이지네이션) -->
+      <div class="notice-board-panel" id="homeNoticeSection">
         <div class="notice-board-head">
           <div class="notice-board-title-wrap">
             <span class="eyebrow">CHURCH NOTICE</span>
             <h2 class="notice-board-title">교회 주요 공지사항</h2>
           </div>
           <div class="notice-board-actions">
-            <button id="btnQuickNoticeHome" class="btn btn-navy btn-sm" style="display:none;" type="button" onclick="openQuickNotice()">⚡ 바로 공지 올리기</button>
+            <button id="btnQuickNoticeHome" class="btn btn-navy btn-sm" style="display:none;" type="button" onclick="openQuickNotice()">⚡ 바로 공지</button>
             <button class="link-more" type="button" onclick="switchTab('community','공지사항')">전체 보기 →</button>
           </div>
         </div>
         <div id="homeNoticeBoard" class="notice-board-list"></div>
+        <div id="homeNoticePagination" class="pagination-bar compact"></div>
       </div>
 
-      <!-- [홈 섹션 2] 이번 주 온라인 주보 & 정규 예배 안내 2단 명품 카드 -->
+      <!-- [홈 섹션 2] 이번 주 온라인 주보 (A4 가로 3단 접지 풀-와이드 쇼케이스) -->
       <div class="sec-head">
         <div>
-          <span class="eyebrow">WORSHIP &amp; GRACE</span>
-          <h2 class="sec-title">온라인 주보 &amp; 정규 예배 안내</h2>
-          <p class="sec-sub">예배의 자리로 여러분을 초대합니다</p>
+          <span class="eyebrow">WEEKLY BULLETIN</span>
+          <h2 class="sec-title">이번 주 온라인 주보</h2>
+          <p class="sec-sub">주보 게시판에 올리시면 가로형 주보가 이곳에 바로 표시됩니다</p>
         </div>
-        <button class="link-more" type="button" onclick="switchTab('about','worship')">오시는 길 →</button>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button id="btnQuickBulletinHome" class="btn btn-gold btn-sm" style="display:none;" type="button" onclick="openEditorModal('주보')">📖 주보 올리기</button>
+          <button class="link-more" type="button" onclick="switchTab('worship','주보')">지난 주보 →</button>
+        </div>
       </div>
-      <div class="worship-bulletin-grid">
-        <div class="stately-card">
-          <div class="stately-card-head">
-            <span>📖 이번 주 온라인 주보</span>
-            <button type="button" class="stately-head-link" onclick="switchTab('worship','주보')">지난 주보 →</button>
-          </div>
-          <div class="stately-card-body" id="homeBulletinArea">
-            <div class="bulletin-empty">등록된 주보를 불러오고 있습니다...</div>
+      <div class="stately-card bulletin-showcase-card" style="margin-bottom:30px;">
+        <div class="stately-card-head gold-head">
+          <span id="homeBulletinTitle">📖 이번 주 온라인 주보</span>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span id="homeBulletinDate" style="font-size:12px; opacity:0.88;"></span>
+            <button type="button" class="stately-head-link" onclick="switchTab('worship','주보')">전체 주보 →</button>
           </div>
         </div>
-        <div class="stately-card">
-          <div class="stately-card-head">
-            <span>🕯 정규 예배 시간표</span>
-            <button type="button" class="stately-head-link" onclick="switchTab('about','worship')">상세 안내 →</button>
-          </div>
-          <div class="stately-card-body">
-            <div id="homeWorshipGlance" class="schedule-stack"></div>
-          </div>
+        <div class="stately-card-body" id="homeBulletinArea">
+          <div class="bulletin-empty">등록된 주보를 불러오고 있습니다...</div>
         </div>
       </div>
 
-      <!-- [홈 섹션 3] 최근 설교 말씀 -->
+      <!-- [홈 섹션 3] 카테고리별 게시판 (관리자 설정 순서대로 표시 · 카테고리당 5개씩 페이지네이션) -->
       <div class="sec-head">
         <div>
-          <span class="eyebrow">SUNDAY SERMON</span>
-          <h2 class="sec-title">최근 설교 말씀</h2>
-          <p class="sec-sub">언제 어디서나 은혜의 말씀을 다시 나누세요</p>
+          <span class="eyebrow">COMMUNITY BOARDS</span>
+          <h2 class="sec-title">성도 소통 · 카테고리별 소식</h2>
+          <p class="sec-sub">각 게시판당 5개씩 보며 페이지를 넘겨보실 수 있습니다</p>
         </div>
-        <button class="link-more" type="button" onclick="switchTab('worship','설교')">전체 보기 →</button>
-      </div>
-      <div id="homeFeaturedSermon"></div>
-      <div id="homeSermonList" class="article-grid"></div>
-
-      <!-- [홈 섹션 4] 성도 소통 · 소식과 나눔 -->
-      <div class="sec-head">
-        <div>
-          <span class="eyebrow">CHURCH BOARD</span>
-          <h2 class="sec-title">소식과 나눔 · 성도 소통 게시판</h2>
-          <p class="sec-sub">자유게시판, 일반나눔, 해외선교 현장, 행사사진</p>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button id="btnManageCatsHome" class="btn btn-soft btn-sm admin-only-inline" type="button" onclick="openAdminModal('categories')">📂 카테고리 편집</button>
+          <button class="link-more" type="button" onclick="switchTab('community','전체')">게시판 전체 →</button>
         </div>
-        <button class="link-more" type="button" onclick="switchTab('community','전체')">게시판 바로가기 →</button>
       </div>
-      <div id="homeRecentPosts" class="article-grid"></div>
+      <div id="homeCategoryBoards" class="home-cat-grid"></div>
 
-      <!-- [홈 섹션 5] 함께 드리는 중보기도 -->
+      <!-- [홈 섹션 4] 함께 드리는 중보기도 -->
       <div class="sec-head">
         <div>
           <span class="eyebrow">INTERCESSORY PRAYER</span>
@@ -484,29 +480,20 @@
     <!-- ==================== [3. 말씀 · 주보] ==================== -->
     <section id="view-worship" class="view-section">
       <div class="pill-bar">
-        <button class="pill active" data-worship-cat="전체" onclick="filterWorship('전체')">전체</button>
-        <button class="pill" data-worship-cat="설교" onclick="filterWorship('설교')">🎬 설교 말씀</button>
-        <button class="pill" data-worship-cat="주보" onclick="filterWorship('주보')">📖 온라인 주보</button>
+        <button class="pill active" data-worship-cat="주보" onclick="filterWorship('주보')">📖 온라인 주보</button>
+        <button class="pill" data-worship-cat="설교" onclick="filterWorship('설교')">🕊 말씀 기록</button>
+        <button class="pill" data-worship-cat="전체" onclick="filterWorship('전체')">전체</button>
       </div>
       <div class="toolbar-row">
-        <input id="worshipSearch" class="search-box" type="search" placeholder="설교 제목, 성경 본문 검색..." oninput="renderWorship()" />
-        <button id="btnWriteWorship" class="btn btn-navy btn-sm" style="display:none;" type="button" onclick="openEditorModal('설교')">+ 설교/주보 올리기</button>
+        <input id="worshipSearch" class="search-box" type="search" placeholder="주보 날짜, 말씀 제목 검색..." oninput="renderWorship()" />
+        <button id="btnWriteWorship" class="btn btn-navy btn-sm" style="display:none;" type="button" onclick="openWorshipEditor()">+ 주보/말씀 올리기</button>
       </div>
       <div id="worshipList" class="article-grid"></div>
     </section>
 
     <!-- ==================== [4. 소식 · 해외선교 · 일정 · 중보기도] ==================== -->
     <section id="view-community" class="view-section">
-      <div class="pill-bar">
-        <button class="pill active" data-comm-cat="전체" onclick="filterCommunity('전체')">전체보기</button>
-        <button class="pill" data-comm-cat="공지사항" onclick="filterCommunity('공지사항')">공지사항</button>
-        <button class="pill" data-comm-cat="자유게시판" onclick="filterCommunity('자유게시판')">자유게시판</button>
-        <button class="pill" data-comm-cat="일반나눔" onclick="filterCommunity('일반나눔')">일반나눔</button>
-        <button class="pill" data-comm-cat="해외선교" onclick="filterCommunity('해외선교')">해외선교</button>
-        <button class="pill" data-comm-cat="행사사진" onclick="filterCommunity('행사사진')">행사사진</button>
-        <button class="pill" data-comm-cat="중보기도" onclick="filterCommunity('중보기도')">중보기도</button>
-        <button class="pill" data-comm-cat="일정" onclick="filterCommunity('일정')">교회일정</button>
-      </div>
+      <div class="pill-bar" id="commCategoryBar"></div>
 
       <!-- 일반 게시판 도구줄 -->
       <div id="commBoardWrap">
@@ -744,6 +731,8 @@
 
         <div style="display:flex; flex-wrap:wrap; gap:8px; padding-bottom:16px; border-bottom:1px solid var(--border); margin-bottom:16px;">
           <button class="btn btn-soft btn-sm" type="button" onclick="shareCurrentPost()">🔗 글 공유하기</button>
+          <button class="btn btn-soft btn-sm" type="button" onclick="adjustDetailFont(1)">가+ 크게</button>
+          <button class="btn btn-soft btn-sm" type="button" onclick="adjustDetailFont(-1)">가- 작게</button>
           <button id="btnDetEdit" class="btn btn-soft btn-sm" style="display:none;" type="button" onclick="editCurrentPost()">✏️ 수정</button>
           <button id="btnDetDelete" class="btn btn-danger btn-sm" style="display:none;" type="button" onclick="deleteCurrentPost()">🗑️ 삭제</button>
         </div>
@@ -873,14 +862,112 @@
       </div>
       <div class="modal-body">
         <div class="pill-bar">
-          <button class="pill active" data-adm-tab="members" onclick="switchAdminTab('members')">👥 회원 승인·관리</button>
-          <button class="pill" data-adm-tab="offerings" onclick="switchAdminTab('offerings')">💝 헌금 확인서</button>
-          <button class="pill" data-adm-tab="requests" onclick="switchAdminTab('requests')">📩 새가족·기도 신청</button>
-          <button class="pill" data-adm-tab="settings" onclick="switchAdminTab('settings')">⛪ 교회 정보·설정</button>
-          <button class="pill" data-adm-tab="system" onclick="switchAdminTab('system')">🔔 푸시·로그·백업</button>
+          <button class="pill active" data-adm-tab="members" onclick="switchAdminTab('members')">👥 회원 관리</button>
+          <button class="pill" data-adm-tab="banner" onclick="switchAdminTab('banner')">🖼 배너·팝업</button>
+          <button class="pill" data-adm-tab="categories" onclick="switchAdminTab('categories')">📂 카테고리</button>
+          <button class="pill" data-adm-tab="offerings" onclick="switchAdminTab('offerings')">💝 헌금</button>
+          <button class="pill" data-adm-tab="requests" onclick="switchAdminTab('requests')">📩 신청서</button>
+          <button class="pill" data-adm-tab="settings" onclick="switchAdminTab('settings')">⛪ 교회 설정</button>
+          <button class="pill" data-adm-tab="system" onclick="switchAdminTab('system')">🔔 푸시·백업</button>
         </div>
 
         <div id="adm-tab-members"></div>
+        <div id="adm-tab-banner" style="display:none;">
+          <div class="card" style="margin-bottom:16px;">
+            <h4 style="margin:0 0 12px; font-family:var(--font-serif);">🖼 메인 히어로 배너 설정</h4>
+            <form id="bannerSettingsForm" onsubmit="saveBannerSettings(event)">
+              <div style="display:flex; flex-wrap:wrap; gap:14px; margin-bottom:14px;">
+                <label style="display:flex; align-items:center; gap:6px; font-size:13.5px; cursor:pointer;">
+                  <input type="checkbox" id="banHeroVisible" checked /> 홈 메인 배너 표시
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; font-size:13.5px; cursor:pointer;">
+                  <input type="checkbox" id="banHeroAutoplay" checked /> 자동 슬라이드 전환
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+                  전환 간격(초)
+                  <input type="number" id="banHeroInterval" min="3" max="20" value="5" style="width:68px; padding:4px 8px;" />
+                </label>
+              </div>
+              <div class="field"><label>상단 절기/교단 태그</label><input type="text" id="banSeasonTag" /></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="field"><label>1번 배너 큰 제목 (줄바꿈 가능)</label><textarea id="banSlide1Title" rows="2"></textarea></div>
+                <div class="field"><label>1번 배너 성경구절·부제</label><textarea id="banSlide1Sub" rows="2"></textarea></div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="field"><label>2번 배너 큰 제목 (줄바꿈 가능)</label><textarea id="banSlide2Title" rows="2"></textarea></div>
+                <div class="field"><label>2번 배너 부제</label><textarea id="banSlide2Sub" rows="2"></textarea></div>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+                <button type="button" class="btn btn-soft btn-sm" onclick="triggerSlotImageUpload('hero_image_key')">📷 1번 배너 사진 교체</button>
+                <button type="button" class="btn btn-soft btn-sm" onclick="clearSlotImage('hero_image_key')">1번 기본 일러스트</button>
+                <button type="button" class="btn btn-soft btn-sm" onclick="triggerSlotImageUpload('hero_image_key_2')">📷 2번 배너 사진 교체</button>
+                <button type="button" class="btn btn-soft btn-sm" onclick="clearSlotImage('hero_image_key_2')">2번 기본 일러스트</button>
+              </div>
+              <button type="submit" class="btn btn-navy btn-sm" style="width:100%;">배너 설정 저장하기</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+              <h4 style="margin:0; font-family:var(--font-serif);">📢 홈 공지 팝업 관리</h4>
+              <button type="button" class="btn btn-gold btn-sm" onclick="previewHomePopup()">👁 팝업 미리보기</button>
+            </div>
+            <div id="admPopupList" style="margin-bottom:16px;"></div>
+            <form id="popupForm" onsubmit="savePopupItem(event)" style="border-top:1px dashed var(--border); padding-top:14px;">
+              <input type="hidden" id="popEditId" value="" />
+              <div style="font-weight:700; font-size:14px; margin-bottom:10px;" id="popFormHeading">+ 새 공지 팝업 만들기</div>
+              <div class="field"><label>팝업 제목 *</label><input type="text" id="popTitle" placeholder="예: 부활절 특별새벽기도회 안내" required /></div>
+              <div class="field"><label>팝업 내용</label><textarea id="popBody" rows="3" placeholder="성도님들께 첫 화면에서 바로 안내할 내용을 입력해 주세요"></textarea></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="field"><label>게시 시작일 (선택)</label><input type="date" id="popStartDate" /></div>
+                <div class="field"><label>게시 종료일 (선택)</label><input type="date" id="popEndDate" /></div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="field"><label>버튼 문구 (선택)</label><input type="text" id="popLinkLabel" placeholder="예: 자세히 보기" /></div>
+                <div class="field"><label>이동 링크 URL (선택)</label><input type="text" id="popLinkUrl" placeholder="예: https://... 또는 #worship" /></div>
+              </div>
+              <div class="field">
+                <label>팝업 포스터/이미지 첨부 (선택)</label>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <input type="file" id="popImageFile" accept="image/*" onchange="handlePopupImageUpload(event)" style="flex:1;" />
+                  <button type="button" id="btnPopImgClear" class="btn btn-danger btn-sm" style="display:none;" onclick="clearPopupImageDraft()">사진 제거</button>
+                </div>
+                <input type="hidden" id="popImageKey" value="" />
+                <div id="popImagePreview" style="margin-top:8px;"></div>
+              </div>
+              <label style="display:flex; align-items:center; gap:8px; font-size:13.5px; margin-bottom:12px; cursor:pointer;">
+                <input type="checkbox" id="popActive" checked /> 이 팝업 바로 활성화 (방문자 첫 화면에 노출)
+              </label>
+              <div style="display:flex; gap:8px;">
+                <button type="submit" class="btn btn-navy btn-sm" style="flex:1;">팝업 저장하기</button>
+                <button type="button" id="btnPopCancelEdit" class="btn btn-soft btn-sm" style="display:none;" onclick="resetPopupForm()">취소</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div id="adm-tab-categories" style="display:none;">
+          <div class="card" style="margin-bottom:14px;">
+            <h4 style="margin:0 0 6px; font-family:var(--font-serif);">📂 게시판 카테고리 순서 · 숨김 · 홈 노출 관리</h4>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 14px;">▲/▼ 버튼으로 위치를 바꾸거나, 숨김/표시·홈 노출·성도 글쓰기 허용 여부를 원클릭으로 변경할 수 있습니다.</p>
+            <div id="admCategoryList"></div>
+          </div>
+          <div class="card">
+            <h4 style="margin:0 0 10px; font-family:var(--font-serif);">+ 새 카테고리 추가</h4>
+            <form id="addCategoryForm" onsubmit="addNewCategory(event)">
+              <div class="field"><label>카테고리 이름 *</label><input type="text" id="newCatName" placeholder="예: 청년부, 여전도회, 간증나눔, 선교보고" maxlength="20" required /></div>
+              <div style="display:flex; flex-wrap:wrap; gap:14px; margin-bottom:12px;">
+                <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
+                  <input type="checkbox" id="newCatMemberWrite" checked /> 승인된 성도 글쓰기 허용
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
+                  <input type="checkbox" id="newCatShowHome" checked /> 메인 홈 화면에 표시 (5개씩 페이지)
+                </label>
+              </div>
+              <button type="submit" class="btn btn-navy btn-sm" style="width:100%;">카테고리 추가 및 저장</button>
+            </form>
+          </div>
+        </div>
         <div id="adm-tab-offerings" style="display:none;"></div>
         <div id="adm-tab-requests" style="display:none;"></div>
         <div id="adm-tab-settings" style="display:none;">
@@ -1041,9 +1128,42 @@
     </div>
   </div>
 
+  <!-- ==================== [모달 9: 홈 공지 레이어 팝업 (하루 종일 보지 않기)] ==================== -->
+  <div id="homePopupModal" class="modal-backdrop" onclick="if(event.target===this)closeHomePopup(false)">
+    <div class="modal-sheet popup-modal-sheet">
+      <div class="modal-head" style="background:var(--navy); color:#fff; border-bottom:2px solid var(--gold);">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+          <span style="color:var(--gold); font-size:14px;">✦</span>
+          <h3 class="modal-title" id="homePopupTitle" style="color:#fff; font-size:16.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">교회 안내</h3>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+          <span id="homePopupCounter" style="font-size:12px; color:#F3E2C3; display:none;">1 / 1</span>
+          <button type="button" onclick="closeHomePopup(false)" style="font-size:18px; color:#fff;" aria-label="닫기">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" style="padding:18px 20px;">
+        <div id="homePopupImgWrap" class="popup-img-wrap" style="display:none;"></div>
+        <div id="homePopupBody" class="post-body" style="font-size:14.5px;"></div>
+        <div id="homePopupLinkWrap" style="margin-top:14px; display:none;">
+          <a id="homePopupLinkBtn" class="btn btn-gold btn-sm" style="width:100%; justify-content:center;" target="_blank" rel="noopener">자세히 보기 →</a>
+        </div>
+        <div id="homePopupNav" class="popup-nav-row" style="display:none;">
+          <button type="button" class="btn btn-soft btn-sm" onclick="stepHomePopup(-1)">◀ 이전 공지</button>
+          <button type="button" class="btn btn-soft btn-sm" onclick="stepHomePopup(1)">다음 공지 ▶</button>
+        </div>
+      </div>
+      <div class="popup-footer-bar">
+        <button type="button" class="popup-dismiss-day-btn" onclick="closeHomePopup(true)">
+          <span>☐</span> 오늘 하루 종일 보지 않기
+        </button>
+        <button type="button" class="popup-close-btn" onclick="closeHomePopup(false)">닫기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 스택형 토스트 알림 -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/app.js?v=3.0"></script>
+  <script src="/app.js?v=4.0"></script>
 </body>
 </html>

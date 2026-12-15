@@ -16,7 +16,7 @@ const state = {
   prayers: [],
   activeTab: "home",
   aboutSub: "intro",
-  worshipCat: "전체",
+  worshipCat: "주보",
   commCat: "전체",
   currentPostId: null,
   calYear: new Date().getFullYear(),
@@ -40,6 +40,13 @@ const state = {
   currentReceiptData: null,
   introTab: "greet",
   commPage: 1,
+  homeNoticePage: 1,
+  homeCatPages: {},
+  homeBulletinPage: 0,
+  homePopupList: [],
+  homePopupIdx: 0,
+  popupShownThisSession: false,
+  detailFontSize: 15.5,
   heroSlideIdx: 0,
   heroPlaying: true,
   heroTimer: null,
@@ -55,7 +62,32 @@ const TAB_LABELS = {
   chat: "성도 톡",
 };
 
-const COMM_PAGE_SIZE = 6;
+const COMM_PAGE_SIZE = 5;
+const HOME_PAGE_SIZE = 5;
+
+const DEFAULT_BOARD_CATEGORIES = [
+  { id: "공지사항", label: "공지사항", visible: true, showOnHome: true, staffOnly: true, system: true },
+  { id: "자유게시판", label: "자유게시판", visible: true, showOnHome: true, staffOnly: false, system: true },
+  { id: "일반나눔", label: "일반나눔", visible: true, showOnHome: true, staffOnly: false, system: true },
+  { id: "해외선교", label: "해외선교", visible: true, showOnHome: true, staffOnly: true, system: true },
+  { id: "행사사진", label: "행사사진", visible: true, showOnHome: true, staffOnly: true, system: true },
+  { id: "새가족·환영", label: "새가족·환영", visible: true, showOnHome: false, staffOnly: false, system: false },
+  { id: "찬양·경배", label: "찬양·경배", visible: true, showOnHome: false, staffOnly: true, system: false },
+  { id: "다음세대", label: "다음세대(교육부)", visible: true, showOnHome: false, staffOnly: true, system: false },
+  { id: "구역·소그룹", label: "구역·소그룹", visible: true, showOnHome: false, staffOnly: false, system: false },
+  { id: "선교후원·구제", label: "선교후원·구제", visible: false, showOnHome: false, staffOnly: true, system: false },
+];
+
+function getBoardCategories() {
+  try {
+    const raw = state.settings?.board_categories;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+  return DEFAULT_BOARD_CATEGORIES.map((c) => ({ ...c }));
+}
 
 function normalizeBoardCat(cat) {
   if (cat === "공지") return "공지사항";
@@ -64,17 +96,37 @@ function normalizeBoardCat(cat) {
   return cat || "일반나눔";
 }
 
+function getCatDisplayLabel(catId) {
+  const norm = normalizeBoardCat(catId);
+  const found = getBoardCategories().find((c) => c.id === norm || c.label === norm);
+  return found ? found.label : norm;
+}
+
 function isNoticeCat(cat) {
   return cat === "공지사항" || cat === "공지";
 }
 
 function isCommunityBoardCat(cat) {
-  return ["공지사항", "공지", "자유게시판", "일반나눔", "은혜나눔", "해외선교", "행사사진", "갤러리"].includes(cat);
+  if (["설교", "주보", "일정"].includes(cat)) return false;
+  const norm = normalizeBoardCat(cat);
+  const cats = getBoardCategories();
+  if (cats.some((c) => c.id === norm || c.label === norm)) return true;
+  return ["공지사항", "자유게시판", "일반나눔", "해외선교", "행사사진"].includes(norm);
 }
 
 function matchCommCategory(postCat, filterCat) {
-  if (filterCat === "전체") return isCommunityBoardCat(postCat);
+  if (filterCat === "전체") {
+    const visibleIds = new Set(getBoardCategories().filter((c) => c.visible).map((c) => c.id));
+    const norm = normalizeBoardCat(postCat);
+    return isCommunityBoardCat(postCat) && (visibleIds.size === 0 || visibleIds.has(norm));
+  }
   return normalizeBoardCat(postCat) === normalizeBoardCat(filterCat);
+}
+
+function getKstTodayStr() {
+  const kst = new Date(Date.now() + 9 * 3600 * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${kst.getUTCFullYear()}-${p(kst.getUTCMonth() + 1)}-${p(kst.getUTCDate())}`;
 }
 
 function getChatClientId() {
@@ -320,11 +372,15 @@ async function bootstrap() {
     document.body.classList.toggle("is-admin", state.isAdmin);
     applySettingsToDOM();
     updateAuthUI();
+    renderCommCategoryBar();
     renderHome();
     renderWorship();
     renderCommunity();
     renderGallery();
     initOfferingFormDefaults();
+    if (!state.popupShownThisSession) {
+      checkAndShowHomePopup(false);
+    }
 
     // URL 파라미터 딥링크 (?post=123 또는 ?admin=members)
     const params = new URLSearchParams(location.search);
@@ -360,7 +416,16 @@ function applySettingsToDOM() {
   const seasonEl = document.getElementById("heroSeasonTag");
   if (seasonEl) seasonEl.textContent = s.liturgical_season || "기독교대한하나님의성회 · 울산 언양";
 
-  // 2장 히어로 슬라이더 배경 (커스텀 사진 미등록 시 딥그린×골드 일러스트 기본 적용)
+  // 2장 히어로 슬라이더 표시/자동전환/배경 설정
+  const sliderEl = document.getElementById("heroSlider");
+  if (sliderEl) {
+    sliderEl.classList.toggle("is-hidden-banner", s.hero_visible === "false");
+  }
+  state.heroPlaying = s.hero_autoplay !== "false";
+  const playBtn = document.getElementById("heroPlayToggle");
+  if (playBtn) playBtn.textContent = state.heroPlaying ? "❚❚" : "▶";
+  restartHeroTimer();
+
   const slide1 = document.getElementById("heroSlide1");
   if (slide1) {
     if (s.hero_image_key) {
@@ -410,18 +475,7 @@ function applySettingsToDOM() {
     `<tr><td><strong>${esc(w.name)}</strong></td><td>${esc(w.time)}</td><td>${esc(w.place)}</td></tr>`
   ).join("") || `<tr><td colspan="3">관리자 설정에서 예배 시간을 입력해 주세요.</td></tr>`;
 
-  const glanceWrap = document.getElementById("homeWorshipGlance");
-  if (glanceWrap) {
-    glanceWrap.innerHTML = wTimes.slice(0, 5).map((w) => `
-      <div class="schedule-row-card">
-        <div style="min-width:0;">
-          <div class="schedule-row-name">${esc(w.name)}</div>
-          <div class="schedule-row-place">${esc(w.place || "")}</div>
-        </div>
-        <div class="schedule-row-time">${esc(w.time)}</div>
-      </div>
-    `).join("") || `<div class="bulletin-empty">관리자 설정에서 예배 시간을 입력해 주세요.</div>`;
-  }
+
 
   // 오시는 길 & 지도 링크
   const addr = s.address || "울산광역시 울주군 언양읍";
@@ -476,13 +530,14 @@ function toggleHeroPlay() {
 }
 
 function restartHeroTimer() {
-  if (state.heroTimer) clearInterval(state.heroTimer);
-  if (!state.heroPlaying) return;
+  if (state.heroTimer) { clearInterval(state.heroTimer); state.heroTimer = null; }
+  if (!state.heroPlaying || state.settings?.hero_visible === "false") return;
+  const intervalMs = Math.max(3000, Math.min(20000, Number(state.settings?.hero_interval || 5500)));
   state.heroTimer = setInterval(() => {
     if (state.activeTab === "home" && !document.querySelector(".modal-backdrop.open, .lightbox.open")) {
       goHeroSlide(state.heroSlideIdx + 1);
     }
-  }, 5500);
+  }, intervalMs);
 }
 
 function initHeroSlider() {
@@ -526,6 +581,10 @@ function updateAuthUI() {
   const qnHome = document.getElementById("btnQuickNoticeHome");
   if (qnHdr) qnHdr.style.display = state.isStaff ? "inline-flex" : "none";
   if (qnHome) qnHome.style.display = state.isStaff ? "inline-flex" : "none";
+  const qBulHome = document.getElementById("btnQuickBulletinHome");
+  if (qBulHome) qBulHome.style.display = state.isStaff ? "inline-flex" : "none";
+  const admQuickBar = document.getElementById("homeAdminQuickBar");
+  if (admQuickBar) admQuickBar.style.display = state.isStaff ? "flex" : "none";
   document.getElementById("prayerAuthorField").style.display = u ? "none" : "block";
   document.getElementById("chatGuestName").style.display = u ? "none" : "block";
   loadMyOfferings();
@@ -681,20 +740,41 @@ ${snippet}${snippet.length >= 120 ? "..." : ""}
   copyText(text, "카톡 공유용 공지 문구가 복사되었습니다!");
 }
 
-function renderHome() {
-  // 0. 홈 최상단 주요 공지판 (바로 공지 확인)
-  const notices = state.posts
-    .filter((p) => isNoticeCat(p.category) || p.is_pinned)
-    .slice(0, 5);
+function buildCompactPagination(currentPage, totalPages, onClickExprFn) {
+  if (totalPages <= 1) return "";
+  let html = `<button type="button" class="page-num-btn" ${currentPage <= 1 ? "disabled" : ""} onclick="${onClickExprFn(currentPage - 1)}">‹</button>`;
+  const maxShow = 5;
+  let start = Math.max(1, currentPage - 2);
+  let end = Math.min(totalPages, start + maxShow - 1);
+  if (end - start < maxShow - 1) start = Math.max(1, end - maxShow + 1);
+  for (let i = start; i <= end; i++) {
+    html += `<button type="button" class="page-num-btn ${i === currentPage ? "active" : ""}" onclick="${onClickExprFn(i)}">${i}</button>`;
+  }
+  html += `<button type="button" class="page-num-btn" ${currentPage >= totalPages ? "disabled" : ""} onclick="${onClickExprFn(currentPage + 1)}">›</button>`;
+  return html;
+}
+
+function goHomeNoticePage(p) {
+  state.homeNoticePage = Math.max(1, Number(p) || 1);
+  renderHomeNoticeBoard();
+}
+
+function renderHomeNoticeBoard() {
+  const notices = state.posts.filter((p) => isNoticeCat(p.category) || p.is_pinned);
+  const totalPages = Math.max(1, Math.ceil(notices.length / HOME_PAGE_SIZE));
+  if (state.homeNoticePage > totalPages) state.homeNoticePage = totalPages;
+  const start = (state.homeNoticePage - 1) * HOME_PAGE_SIZE;
+  const pageItems = notices.slice(start, start + HOME_PAGE_SIZE);
+
   const noticeBoard = document.getElementById("homeNoticeBoard");
   if (noticeBoard) {
-    noticeBoard.innerHTML = notices.map((p) => {
+    noticeBoard.innerHTML = pageItems.map((p) => {
       const d = (p.event_date || p.created_at || "").slice(5, 10);
       const isNew = isRecentPost(p.created_at || p.event_date);
       return `
         <div class="notice-row" onclick="openPostDetail(${p.id})">
           <div class="notice-row-main">
-            <span class="notice-badge ${p.is_pinned ? "pin" : ""}">${p.is_pinned ? "중요" : esc(normalizeBoardCat(p.category))}</span>
+            <span class="notice-badge ${p.is_pinned ? "pin" : ""}">${p.is_pinned ? "중요" : esc(getCatDisplayLabel(p.category))}</span>
             ${isNew ? `<span class="notice-new-dot">N</span>` : ""}
             <span class="notice-row-title">${esc(p.title)}</span>
           </div>
@@ -705,101 +785,177 @@ function renderHome() {
         </div>`;
     }).join("") || `<div style="padding:14px 6px; font-size:13.5px; color:var(--text-muted);">등록된 공지사항이 아직 없습니다.</div>`;
   }
+  const pag = document.getElementById("homeNoticePagination");
+  if (pag) pag.innerHTML = buildCompactPagination(state.homeNoticePage, totalPages, (i) => `goHomeNoticePage(${i})`);
+}
 
-  // 1. 이번 주 온라인 주보 영역
+function switchHomeBulletinImg(idx) {
+  state.homeBulletinPage = Math.max(0, Number(idx) || 0);
+  renderHomeBulletin();
+}
+
+function renderHomeBulletin() {
   const bulletins = state.posts.filter((p) => p.category === "주보");
   const bulWrap = document.getElementById("homeBulletinArea");
-  if (bulWrap) {
-    if (bulletins.length > 0) {
-      const b0 = bulletins[0];
-      const bDate = (b0.event_date || b0.created_at || "").slice(0, 10);
-      if (b0.images && b0.images.length > 0) {
-        const bImgUrls = b0.images.map((k) => `/api/images/${encodeURIComponent(k)}`);
-        bulWrap.innerHTML = `
-          <div class="home-bulletin-img-wrap" onclick="openLightbox(${JSON.stringify(bImgUrls).replace(/"/g, '&quot;')}, 0)">
-            <img src="${bImgUrls[0]}" alt="${esc(b0.title)}" loading="lazy" />
+  const titleEl = document.getElementById("homeBulletinTitle");
+  const dateEl = document.getElementById("homeBulletinDate");
+  if (!bulWrap) return;
+
+  if (bulletins.length > 0) {
+    const b0 = bulletins[0];
+    const bDate = (b0.event_date || b0.created_at || "").slice(0, 10);
+    if (titleEl) titleEl.textContent = `📖 ${b0.title}`;
+    if (dateEl) dateEl.textContent = bDate;
+
+    if (b0.images && b0.images.length > 0) {
+      const imgs = b0.images.map((k) => `/api/images/${encodeURIComponent(k)}`);
+      if (state.homeBulletinPage >= imgs.length) state.homeBulletinPage = 0;
+      const curUrl = imgs[state.homeBulletinPage];
+      const pageTabsHtml = imgs.length > 1 ? `
+        <div class="bulletin-page-pills">
+          ${imgs.map((_, i) => `<button type="button" class="bulletin-page-pill ${i === state.homeBulletinPage ? "active" : ""}" onclick="switchHomeBulletinImg(${i})">${i === 0 ? "앞면 (1면)" : (i === 1 ? "뒷면 (2면)" : `${i + 1}면`)}</button>`).join("")}
+        </div>` : `<span class="bulletin-ratio-badge">A4 가로 3단 주보</span>`;
+
+      bulWrap.innerHTML = `
+        <div class="bulletin-page-tabs">
+          ${pageTabsHtml}
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-soft btn-sm" onclick="openLightbox(${JSON.stringify(imgs).replace(/"/g, '&quot;')}, ${state.homeBulletinPage})">🔍 크게 보기</button>
+            <a class="btn btn-soft btn-sm" href="${curUrl}" download="bulletin_${esc(bDate)}_${state.homeBulletinPage + 1}.jpg">⬇ 저장</a>
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap;">
-            <div style="min-width:0;">
-              <div style="font-weight:800; font-size:14.5px; color:var(--text);">${esc(b0.title)}</div>
-              <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${esc(bDate)} · 사진 클릭 시 크게 보기</div>
-            </div>
-            <button type="button" class="btn btn-soft btn-sm" onclick="openPostDetail(${b0.id})">주보 상세 →</button>
-          </div>`;
-      } else {
-        bulWrap.innerHTML = `
-          <div style="padding:18px; background:var(--bg); border:1px solid var(--border); border-radius:14px; cursor:pointer;" onclick="openPostDetail(${b0.id})">
-            <span class="cat-pill" style="margin-bottom:8px;">이번 주 주보</span>
-            <h4 style="font-family:var(--font-serif); margin:6px 0 8px; font-size:17px; color:var(--text);">${esc(b0.title)}</h4>
-            <p style="font-size:13.5px; color:var(--text-muted); margin:0 0 12px; line-height:1.65;">${esc(stripMd(b0.content).slice(0, 160))}</p>
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--gold-dark); font-weight:700;">
-              <span>${esc(bDate)}</span>
-              <span>전체 주보 읽기 →</span>
-            </div>
-          </div>`;
-      }
+        </div>
+        <div class="bulletin-stage" onclick="openLightbox(${JSON.stringify(imgs).replace(/"/g, '&quot;')}, ${state.homeBulletinPage})">
+          <img src="${curUrl}" alt="${esc(b0.title)}" />
+        </div>
+        <div class="bulletin-meta-bar">
+          <div style="font-size:13px; color:var(--text-muted); min-width:0;">
+            ${b0.content ? esc(stripMd(b0.content).slice(0, 100)) : "주보 이미지를 누르시면 전체 화면으로 확대해서 보실 수 있습니다."}
+          </div>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button type="button" class="btn btn-navy btn-sm" onclick="openPostDetail(${b0.id})">주보 상세·댓글 →</button>
+          </div>
+        </div>`;
     } else {
       bulWrap.innerHTML = `
-        <div class="bulletin-empty">
-          <div style="font-size:28px; margin-bottom:8px;">📖</div>
-          <div style="font-weight:700; color:var(--text); margin-bottom:4px;">이번 주 온라인 주보</div>
-          <div style="font-size:13px; margin-bottom:14px;">매주 주일 예배 순서와 교회 소식이 이곳에 올라옵니다.</div>
-          <button type="button" class="btn btn-soft btn-sm" onclick="switchTab('worship','주보')">주보 게시판 보기</button>
+        <div style="padding:18px; background:var(--bg); border:1px solid var(--border); border-radius:14px; cursor:pointer;" onclick="openPostDetail(${b0.id})">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <span class="bulletin-ratio-badge">이번 주 주보 안내</span>
+            <span style="font-size:12px; color:var(--text-muted);">${esc(bDate)}</span>
+          </div>
+          <p style="font-size:14px; color:var(--text); margin:0 0 12px; line-height:1.75; white-space:pre-line;">${esc(stripMd(b0.content).slice(0, 260))}</p>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12.5px; color:var(--text-muted);">주보 글에 가로형 주보 사진을 첨부하시면 이 자리에 크게 펼쳐집니다.</span>
+            <span style="font-size:13px; color:var(--gold-dark); font-weight:700;">전체 주보 보기 →</span>
+          </div>
         </div>`;
     }
-  }
-
-  // 2. 최근 설교 말씀
-  const sermons = state.posts.filter((p) => p.category === "설교");
-  const featWrap = document.getElementById("homeFeaturedSermon");
-  if (sermons.length > 0) {
-    const s0 = sermons[0];
-    const ytId = extractYoutubeId(s0.youtube_url);
-    const thumb = ytId
-      ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`
-      : (s0.images?.[0] ? `/api/images/${encodeURIComponent(s0.images[0])}` : "");
-    featWrap.innerHTML = `
-      <div class="featured-sermon" onclick="openPostDetail(${s0.id})">
-        <div class="featured-sermon-media">
-          ${thumb ? `<img src="${thumb}" alt="${esc(s0.title)}" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#F3E2C3;font-size:44px;background:linear-gradient(135deg,#172D24,#244537);">✝</div>`}
-          <div class="play-badge"><div class="play-circle">▶</div></div>
-        </div>
-        <div class="featured-sermon-body">
-          <span class="cat-pill" style="align-self:flex-start;">최신 주일 설교</span>
-          <h3 style="font-family:var(--font-serif); font-size:21px; margin:10px 0 6px; line-height:1.35;">${esc(s0.title)}</h3>
-          <p style="font-size:13.5px; color:var(--gold-dark); font-weight:700; margin:0 0 8px;">${esc(s0.scripture || "")} ${s0.event_date ? `· ${esc(s0.event_date)}` : ""}</p>
-          <p style="font-size:14px; color:var(--text-muted); margin:0 0 14px;">${esc(stripMd(s0.content).slice(0, 140))}</p>
-          <span style="font-size:13px; font-weight:700; color:var(--navy);">설교 말씀 듣기 &amp; 요약 보기 →</span>
-        </div>
-      </div>`;
   } else {
-    featWrap.innerHTML = `
-      <div class="featured-sermon" onclick="switchTab('worship','설교')">
-        <div class="featured-sermon-media" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#172D24,#244537);color:#F3E2C3;flex-direction:column;gap:8px;">
-          <span style="font-size:40px;">✝</span>
-          <span style="font-size:12.5px;letter-spacing:0.12em;opacity:0.85;">SUNDAY SERMON</span>
-        </div>
-        <div class="featured-sermon-body">
-          <span class="cat-pill" style="align-self:flex-start;">주일 예배 말씀</span>
-          <h3 style="font-family:var(--font-serif); font-size:20px; margin:10px 0 6px;">주일 오전 11:00 · 말씀이 살아 숨 쉬는 예배</h3>
-          <p style="font-size:14px; color:var(--text-muted); margin:0 0 14px;">관리자 모드에서 설교 영상(유튜브 링크)이나 말씀 요약을 등록하시면 이 자리에 자동 노출됩니다.</p>
-          <span style="font-size:13px; font-weight:700; color:var(--navy);">말씀·주보 게시판 이동 →</span>
-        </div>
+    if (titleEl) titleEl.textContent = "📖 이번 주 온라인 주보";
+    if (dateEl) dateEl.textContent = "";
+    bulWrap.innerHTML = `
+      <div class="bulletin-empty">
+        <div style="font-size:30px; margin-bottom:8px;">📖</div>
+        <div style="font-weight:800; color:var(--text); margin-bottom:4px;">등록된 주보가 아직 없습니다</div>
+        <div style="font-size:13px; margin-bottom:14px;">주보 게시판에 A4 가로 3단 주보 사진을 올리시면 이곳에 즉시 크게 표시됩니다.</div>
+        <button type="button" class="btn btn-soft btn-sm" onclick="switchTab('worship','주보')">주보 게시판 이동</button>
       </div>`;
   }
-  document.getElementById("homeSermonList").innerHTML = sermons.slice(1, 4).map((p) => renderArticleCard(p)).join("");
+}
 
-  // 3. 소식과 나눔 · 성도 소통 게시판 (자유게시판·일반나눔·해외선교·행사사진 우선, 부족 시 공지 보완)
-  let recent = state.posts.filter((p) => ["자유게시판", "일반나눔", "은혜나눔", "해외선교", "행사사진", "갤러리"].includes(p.category));
-  if (recent.length < 3) {
-    recent = state.posts.filter((p) => isCommunityBoardCat(p.category));
+function goHomeCatPage(catId, page) {
+  state.homeCatPages[catId] = Math.max(1, Number(page) || 1);
+  renderHomeCategoryBoards();
+}
+
+function renderHomeCategoryBoards() {
+  const wrap = document.getElementById("homeCategoryBoards");
+  if (!wrap) return;
+  const cats = getBoardCategories().filter((c) => c.visible && c.showOnHome && !isNoticeCat(c.id));
+
+  if (cats.length === 0) {
+    wrap.innerHTML = `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-muted);">홈에 노출할 카테고리가 선택되지 않았습니다. 관리자 센터 → 카테고리 관리에서 설정해 주세요.</div>`;
+    return;
   }
-  document.getElementById("homeRecentPosts").innerHTML = recent.slice(0, 6).map((p) => renderArticleCard(p)).join("") || `<div class="card">등록된 소식이 아직 없습니다.</div>`;
 
-  // 4. 중보기도 미리보기
+  wrap.innerHTML = cats.map((cat) => {
+    const list = state.posts.filter((p) => matchCommCategory(p.category, cat.id));
+    const totalPages = Math.max(1, Math.ceil(list.length / HOME_PAGE_SIZE));
+    const curPage = Math.min(totalPages, Math.max(1, state.homeCatPages[cat.id] || 1));
+    state.homeCatPages[cat.id] = curPage;
+    const start = (curPage - 1) * HOME_PAGE_SIZE;
+    const items = list.slice(start, start + HOME_PAGE_SIZE);
+    const canWrite = state.isStaff || !cat.staffOnly;
+
+    const rowsHtml = items.map((p) => {
+      const d = (p.event_date || p.created_at || "").slice(5, 10);
+      const isNew = isRecentPost(p.created_at || p.event_date);
+      const thumb = (p.images && p.images.length > 0)
+        ? `<img class="home-board-thumb" src="/api/images/${encodeURIComponent(p.images[0])}" alt="" loading="lazy" />`
+        : "";
+      return `
+        <div class="home-board-row" onclick="openPostDetail(${p.id})">
+          <div class="home-board-main">
+            ${thumb}
+            ${isNew ? `<span class="notice-new-dot">N</span>` : ""}
+            <span class="home-board-title">${esc(p.title)}</span>
+            ${p.comment_count ? `<span class="home-board-cmt">[${p.comment_count}]</span>` : ""}
+          </div>
+          <span class="home-board-meta">${esc(p.author)} · ${esc(d)}</span>
+        </div>`;
+    }).join("") || `<div style="padding:26px 8px; text-align:center; font-size:13px; color:var(--text-muted);">아직 등록된 글이 없습니다.</div>`;
+
+    const safeCatArg = esc(cat.id).replace(/'/g, "\'");
+    const pagHtml = buildCompactPagination(curPage, totalPages, (i) => `goHomeCatPage('${safeCatArg}', ${i})`);
+
+    return `
+      <div class="stately-card home-cat-card">
+        <div class="stately-card-head">
+          <span>${esc(cat.label)} <small style="font-family:var(--font-sans); font-size:11.5px; opacity:0.75; font-weight:600;">(${list.length})</small></span>
+          <div style="display:flex; align-items:center; gap:10px;">
+            ${canWrite ? `<button type="button" class="stately-head-link" onclick="openEditorModal('${safeCatArg}')">+ 글쓰기</button>` : ""}
+            <button type="button" class="stately-head-link" onclick="switchTab('community','${safeCatArg}')">전체 →</button>
+          </div>
+        </div>
+        <div class="stately-card-body">
+          <div class="home-board-list">${rowsHtml}</div>
+          ${pagHtml ? `<div class="pagination-bar compact">${pagHtml}</div>` : ""}
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderHome() {
+  const noticeCat = getBoardCategories().find((c) => isNoticeCat(c.id));
+  const noticeSec = document.getElementById("homeNoticeSection");
+  if (noticeSec) noticeSec.style.display = (noticeCat && !noticeCat.visible) ? "none" : "block";
+  renderHomeNoticeBoard();
+  renderHomeBulletin();
+  renderHomeCategoryBoards();
+
   const prayers = state.prayers.slice(0, 3);
   document.getElementById("homePrayerPreview").innerHTML = prayers.map(renderPrayerCard).join("") ||
     `<div class="card" style="text-align:center; color:var(--text-muted);">첫 번째 중보기도 제목을 나누어 주세요 🙏</div>`;
+}
+
+function openWorshipEditor() {
+  openEditorModal(state.worshipCat === "설교" ? "설교" : "주보");
+}
+
+function renderCommCategoryBar() {
+  const bar = document.getElementById("commCategoryBar");
+  if (!bar) return;
+  const visibleCats = getBoardCategories().filter((c) => c.visible);
+  const pills = [
+    { id: "전체", label: "전체보기" },
+    ...visibleCats.map((c) => ({ id: c.id, label: c.label })),
+    { id: "중보기도", label: "중보기도" },
+    { id: "일정", label: "교회일정" },
+  ];
+  bar.innerHTML = pills.map((p) => {
+    const safeId = esc(p.id).replace(/'/g, "\'");
+    const active = state.commCat === p.id ? "active" : "";
+    return `<button class="pill ${active}" data-comm-cat="${esc(p.id)}" onclick="filterCommunity('${safeId}')">${esc(p.label)}</button>`;
+  }).join("");
 }
 
 function filterWorship(cat) {
@@ -1265,10 +1421,21 @@ function openEditorModal(defaultCat = null, editPost = null) {
   }
 
   const sel = document.getElementById("edCategory");
-  const cats = state.isStaff
-    ? ["공지사항", "자유게시판", "일반나눔", "해외선교", "설교", "주보", "행사사진", "일정"]
-    : ["자유게시판", "일반나눔"];
-  sel.innerHTML = cats.map((c) => `<option value="${c}">${c}</option>`).join("");
+  const dynCats = getBoardCategories();
+  const catOptions = [];
+  if (state.isStaff) {
+    dynCats.forEach((c) => catOptions.push({ id: c.id, label: c.label }));
+    ["주보", "설교", "일정"].forEach((sCat) => {
+      if (!catOptions.some((x) => x.id === sCat)) catOptions.push({ id: sCat, label: sCat });
+    });
+  } else {
+    dynCats.filter((c) => c.visible && !c.staffOnly).forEach((c) => catOptions.push({ id: c.id, label: c.label }));
+    if (catOptions.length === 0) {
+      catOptions.push({ id: "자유게시판", label: "자유게시판" }, { id: "일반나눔", label: "일반나눔" });
+    }
+  }
+  const cats = catOptions.map((x) => x.id);
+  sel.innerHTML = catOptions.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("");
   if (!defaultCat && state.activeTab === "community" && state.commCat !== "전체" && state.commCat !== "중보기도") {
     defaultCat = normalizeBoardCat(state.commCat);
   }
@@ -1282,7 +1449,7 @@ function openEditorModal(defaultCat = null, editPost = null) {
   if (editPost) {
     const normCat = normalizeBoardCat(editPost.category);
     sel.value = cats.includes(normCat) ? normCat : cats[0];
-    sel.disabled = true;
+    sel.disabled = !state.isStaff;
     document.getElementById("edTitle").value = editPost.title || "";
     document.getElementById("edContent").value = editPost.content || "";
     document.getElementById("edScripture").value = editPost.scripture || "";
@@ -1996,13 +2163,17 @@ async function openAdminModal(initialTab = "members") {
   openModal("adminModal");
   switchAdminTab(initialTab);
   fillSettingsForm();
+  fillBannerSettingsForm();
+  renderAdminPopups();
+  renderAdminCategories();
   await loadAdminDashboard();
 }
 
 function switchAdminTab(tab) {
   document.querySelectorAll("[data-adm-tab]").forEach((b) => b.classList.toggle("active", b.dataset.admTab === tab));
-  ["members", "offerings", "requests", "settings", "system"].forEach((k) => {
-    document.getElementById(`adm-tab-${k}`).style.display = k === tab ? "block" : "none";
+  ["members", "banner", "categories", "offerings", "requests", "settings", "system"].forEach((k) => {
+    const el = document.getElementById(`adm-tab-${k}`);
+    if (el) el.style.display = k === tab ? "block" : "none";
   });
 }
 
@@ -2304,3 +2475,377 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   bootstrap();
 });
+
+
+// ============================================================================
+// [v4.0 상세 본문 글자 크기 조절]
+// ============================================================================
+function adjustDetailFont(delta) {
+  state.detailFontSize = Math.max(13, Math.min(23, (state.detailFontSize || 15.5) + delta * 1.5));
+  const body = document.getElementById("detBody");
+  if (body) body.style.fontSize = `${state.detailFontSize}px`;
+}
+
+// ============================================================================
+// [v4.0 배너 설정 & 홈 공지 팝업 관리 ("오늘 하루 종일 보지 않기")]
+// ============================================================================
+function getPopupsList() {
+  try {
+    const arr = JSON.parse(state.settings?.popups_json || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function fillBannerSettingsForm() {
+  const s = state.settings || {};
+  const vis = document.getElementById("banHeroVisible");
+  const auto = document.getElementById("banHeroAutoplay");
+  const intv = document.getElementById("banHeroInterval");
+  if (vis) vis.checked = s.hero_visible !== "false";
+  if (auto) auto.checked = s.hero_autoplay !== "false";
+  if (intv) intv.value = String(Math.round(Number(s.hero_interval || 5500) / 1000));
+  if (document.getElementById("banSeasonTag")) document.getElementById("banSeasonTag").value = s.liturgical_season || "";
+  if (document.getElementById("banSlide1Title")) document.getElementById("banSlide1Title").value = s.slogan || "";
+  if (document.getElementById("banSlide1Sub")) document.getElementById("banSlide1Sub").value = s.slogan_verse || "";
+  if (document.getElementById("banSlide2Title")) document.getElementById("banSlide2Title").value = s.slide2_title || "";
+  if (document.getElementById("banSlide2Sub")) document.getElementById("banSlide2Sub").value = s.slide2_sub || "";
+}
+
+async function saveBannerSettings(e) {
+  e.preventDefault();
+  const sec = Math.max(3, Math.min(20, Number(document.getElementById("banHeroInterval").value) || 5));
+  const payload = {
+    hero_visible: document.getElementById("banHeroVisible").checked ? "true" : "false",
+    hero_autoplay: document.getElementById("banHeroAutoplay").checked ? "true" : "false",
+    hero_interval: String(sec * 1000),
+    liturgical_season: document.getElementById("banSeasonTag").value.trim(),
+    slogan: document.getElementById("banSlide1Title").value.trim(),
+    slogan_verse: document.getElementById("banSlide1Sub").value.trim(),
+    slide2_title: document.getElementById("banSlide2Title").value.trim(),
+    slide2_sub: document.getElementById("banSlide2Sub").value.trim(),
+  };
+  try {
+    await apiFetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings: payload }),
+    });
+    showToast("배너 설정이 즉시 반영되었습니다!", "success");
+    await bootstrap();
+    fillBannerSettingsForm();
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+function renderAdminPopups() {
+  const wrap = document.getElementById("admPopupList");
+  if (!wrap) return;
+  const list = getPopupsList();
+  wrap.innerHTML = list.map((p) => `
+    <div class="cat-mgr-row ${p.active ? "" : "is-hidden"}">
+      <div style="min-width:0; flex:1;">
+        <div style="font-weight:700; font-size:14px;">${p.active ? "🟢" : "⚪"} ${esc(p.title)}</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+          ${p.start_date || p.end_date ? `기간: ${esc(p.start_date || "상시")} ~ ${esc(p.end_date || "상시")}` : "상시 노출"}
+          ${p.image_key ? " · 🖼 사진 포함" : ""}
+        </div>
+      </div>
+      <div class="cat-mgr-controls">
+        <button type="button" class="mini-toggle ${p.active ? "on" : ""}" onclick="togglePopupActive('${esc(p.id)}')">${p.active ? "노출중" : "꺼짐"}</button>
+        <button type="button" class="btn btn-soft btn-sm" onclick="editPopupItem('${esc(p.id)}')">수정</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deletePopupItem('${esc(p.id)}')">삭제</button>
+      </div>
+    </div>
+  `).join("") || `<div style="font-size:13px; color:var(--text-muted); padding:6px 0;">등록된 공지 팝업이 없습니다. 아래에서 새 팝업을 만들어 보세요.</div>`;
+}
+
+async function handlePopupImageUpload(e) {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    showToast("팝업 이미지를 업로드 중입니다...");
+    const compressed = await compressImage(file, 1400, 0.84);
+    const fd = new FormData();
+    fd.append("image", compressed);
+    const res = await apiFetch("/api/admin/upload-image", { method: "POST", body: fd });
+    document.getElementById("popImageKey").value = res.key || "";
+    renderPopupDraftPreview();
+    showToast("팝업 이미지가 첨부되었습니다.", "success");
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+function renderPopupDraftPreview() {
+  const key = document.getElementById("popImageKey")?.value || "";
+  const prev = document.getElementById("popImagePreview");
+  const clearBtn = document.getElementById("btnPopImgClear");
+  if (clearBtn) clearBtn.style.display = key ? "inline-flex" : "none";
+  if (prev) {
+    prev.innerHTML = key ? `<img src="/api/images/${encodeURIComponent(key)}" alt="팝업 미리보기" style="max-height:130px; border-radius:10px; border:1px solid var(--border);" />` : "";
+  }
+}
+
+function clearPopupImageDraft() {
+  document.getElementById("popImageKey").value = "";
+  renderPopupDraftPreview();
+}
+
+function resetPopupForm() {
+  document.getElementById("popEditId").value = "";
+  document.getElementById("popFormHeading").textContent = "+ 새 공지 팝업 만들기";
+  document.getElementById("popTitle").value = "";
+  document.getElementById("popBody").value = "";
+  document.getElementById("popStartDate").value = "";
+  document.getElementById("popEndDate").value = "";
+  document.getElementById("popLinkLabel").value = "";
+  document.getElementById("popLinkUrl").value = "";
+  document.getElementById("popImageKey").value = "";
+  document.getElementById("popActive").checked = true;
+  document.getElementById("btnPopCancelEdit").style.display = "none";
+  renderPopupDraftPreview();
+}
+
+function editPopupItem(id) {
+  const item = getPopupsList().find((x) => x.id === id);
+  if (!item) return;
+  document.getElementById("popEditId").value = item.id;
+  document.getElementById("popFormHeading").textContent = "✏️ 공지 팝업 수정";
+  document.getElementById("popTitle").value = item.title || "";
+  document.getElementById("popBody").value = item.body || "";
+  document.getElementById("popStartDate").value = item.start_date || "";
+  document.getElementById("popEndDate").value = item.end_date || "";
+  document.getElementById("popLinkLabel").value = item.link_label || "";
+  document.getElementById("popLinkUrl").value = item.link_url || "";
+  document.getElementById("popImageKey").value = item.image_key || "";
+  document.getElementById("popActive").checked = Boolean(item.active);
+  document.getElementById("btnPopCancelEdit").style.display = "inline-flex";
+  renderPopupDraftPreview();
+}
+
+async function persistPopups(list, msg = "팝업 설정이 저장되었습니다!") {
+  await apiFetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ settings: { popups_json: JSON.stringify(list) } }),
+  });
+  state.settings.popups_json = JSON.stringify(list);
+  renderAdminPopups();
+  showToast(msg, "success");
+}
+
+async function savePopupItem(e) {
+  e.preventDefault();
+  const list = getPopupsList();
+  const editId = document.getElementById("popEditId").value;
+  const item = {
+    id: editId || ("pop_" + Date.now().toString(36)),
+    title: document.getElementById("popTitle").value.trim(),
+    body: document.getElementById("popBody").value.trim(),
+    start_date: document.getElementById("popStartDate").value,
+    end_date: document.getElementById("popEndDate").value,
+    link_label: document.getElementById("popLinkLabel").value.trim(),
+    link_url: document.getElementById("popLinkUrl").value.trim(),
+    image_key: document.getElementById("popImageKey").value.trim(),
+    active: document.getElementById("popActive").checked,
+    updated_at: Date.now(),
+  };
+  const idx = list.findIndex((x) => x.id === item.id);
+  if (idx >= 0) list[idx] = item;
+  else list.unshift(item);
+  try {
+    await persistPopups(list, editId ? "팝업이 수정되었습니다!" : "새 공지 팝업이 등록되었습니다!");
+    resetPopupForm();
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+async function togglePopupActive(id) {
+  const list = getPopupsList().map((x) => x.id === id ? { ...x, active: !x.active, updated_at: Date.now() } : x);
+  try { await persistPopups(list, "팝업 노출 상태가 변경되었습니다."); }
+  catch (err) { showToast(err.message, "error"); }
+}
+
+async function deletePopupItem(id) {
+  if (!confirm("이 공지 팝업을 삭제할까요?")) return;
+  const list = getPopupsList().filter((x) => x.id !== id);
+  try { await persistPopups(list, "팝업이 삭제되었습니다."); }
+  catch (err) { showToast(err.message, "error"); }
+}
+
+function checkAndShowHomePopup(forcePreview = false) {
+  const today = getKstTodayStr();
+  const all = getPopupsList();
+  const active = all.filter((p) => {
+    if (!p.active && !forcePreview) return false;
+    if (!forcePreview) {
+      if (p.start_date && today < p.start_date) return false;
+      if (p.end_date && today > p.end_date) return false;
+    }
+    return true;
+  });
+  if (active.length === 0) {
+    if (forcePreview) showToast("미리볼 팝업이 없습니다. 먼저 팝업을 등록해 주세요.", "info");
+    return;
+  }
+  if (!forcePreview) {
+    const dismissedDate = localStorage.getItem("hs_popup_dismiss_date");
+    const dismissedTs = Number(localStorage.getItem("hs_popup_dismiss_ts") || 0);
+    const latestUpdate = Math.max(...active.map((p) => Number(p.updated_at || 0)));
+    if (dismissedDate === today && dismissedTs >= latestUpdate) return;
+  }
+  state.popupShownThisSession = true;
+  state.homePopupList = active;
+  state.homePopupIdx = 0;
+  renderHomePopupContent();
+  openModal("homePopupModal");
+}
+
+function previewHomePopup() {
+  closeModal("adminModal");
+  checkAndShowHomePopup(true);
+}
+
+function renderHomePopupContent() {
+  const list = state.homePopupList || [];
+  const p = list[state.homePopupIdx];
+  if (!p) return;
+  document.getElementById("homePopupTitle").textContent = p.title || "교회 안내";
+  const imgWrap = document.getElementById("homePopupImgWrap");
+  if (p.image_key) {
+    imgWrap.style.display = "block";
+    imgWrap.innerHTML = `<img src="/api/images/${encodeURIComponent(p.image_key)}" alt="${esc(p.title)}" onclick="openLightbox(['/api/images/${encodeURIComponent(p.image_key)}'], 0)" style="cursor:zoom-in;" />`;
+  } else {
+    imgWrap.style.display = "none";
+    imgWrap.innerHTML = "";
+  }
+  document.getElementById("homePopupBody").innerHTML = p.body ? renderMarkdownLite(p.body) : "";
+  const linkWrap = document.getElementById("homePopupLinkWrap");
+  const linkBtn = document.getElementById("homePopupLinkBtn");
+  if (p.link_url) {
+    linkWrap.style.display = "block";
+    linkBtn.href = p.link_url;
+    linkBtn.textContent = p.link_label || "자세히 보기 →";
+  } else {
+    linkWrap.style.display = "none";
+  }
+  const counter = document.getElementById("homePopupCounter");
+  const nav = document.getElementById("homePopupNav");
+  if (list.length > 1) {
+    counter.style.display = "inline";
+    counter.textContent = `${state.homePopupIdx + 1} / ${list.length}`;
+    nav.style.display = "flex";
+  } else {
+    counter.style.display = "none";
+    nav.style.display = "none";
+  }
+}
+
+function stepHomePopup(delta) {
+  const n = state.homePopupList.length;
+  if (n <= 1) return;
+  state.homePopupIdx = (state.homePopupIdx + delta + n) % n;
+  renderHomePopupContent();
+}
+
+function closeHomePopup(dismissToday = false) {
+  if (dismissToday) {
+    localStorage.setItem("hs_popup_dismiss_date", getKstTodayStr());
+    localStorage.setItem("hs_popup_dismiss_ts", String(Date.now()));
+    showToast("오늘 하루 동안 공지 팝업을 표시하지 않습니다.");
+  }
+  closeModal("homePopupModal");
+}
+
+// ============================================================================
+// [v4.0 동적 게시판 카테고리 관리 (순서 이동 · 숨김/표시 · 홈 노출 · 추가/삭제)]
+// ============================================================================
+function renderAdminCategories() {
+  const wrap = document.getElementById("admCategoryList");
+  if (!wrap) return;
+  const cats = getBoardCategories();
+  wrap.innerHTML = cats.map((c, idx) => `
+    <div class="cat-mgr-row ${c.visible ? "" : "is-hidden"}">
+      <div style="min-width:0; flex:1;">
+        <strong style="font-size:14px;">${idx + 1}. ${esc(c.label)}</strong>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+          ${c.visible ? "메뉴 표시중" : "숨김 상태"} · ${c.showOnHome ? "홈 노출(5개/페이지)" : "홈 미노출"} · ${c.staffOnly ? "관리자 작성" : "성도 작성 가능"}
+        </div>
+      </div>
+      <div class="cat-mgr-controls">
+        <button type="button" class="btn btn-soft btn-sm" ${idx === 0 ? "disabled" : ""} onclick="moveCategory(${idx}, -1)" title="위로 이동">▲</button>
+        <button type="button" class="btn btn-soft btn-sm" ${idx === cats.length - 1 ? "disabled" : ""} onclick="moveCategory(${idx}, 1)" title="아래로 이동">▼</button>
+        <button type="button" class="mini-toggle ${c.visible ? "on" : ""}" onclick="toggleCategoryFlag(${idx}, 'visible')">${c.visible ? "표시" : "숨김"}</button>
+        ${!isNoticeCat(c.id) ? `<button type="button" class="mini-toggle ${c.showOnHome ? "on" : ""}" onclick="toggleCategoryFlag(${idx}, 'showOnHome')">홈노출</button>` : ""}
+        <button type="button" class="mini-toggle ${!c.staffOnly ? "on" : ""}" onclick="toggleCategoryFlag(${idx}, 'staffOnly')">${c.staffOnly ? "관리자" : "성도글"}</button>
+        ${!c.system ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteCategory(${idx})">삭제</button>` : ""}
+      </div>
+    </div>
+  `).join("");
+}
+
+async function saveBoardCategories(cats, msg = "카테고리 설정이 즉시 반영되었습니다!") {
+  await apiFetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ settings: { board_categories: JSON.stringify(cats) } }),
+  });
+  state.settings.board_categories = JSON.stringify(cats);
+  renderAdminCategories();
+  renderCommCategoryBar();
+  renderHome();
+  renderCommunity();
+  showToast(msg, "success");
+}
+
+async function moveCategory(idx, delta) {
+  const cats = getBoardCategories();
+  const target = idx + delta;
+  if (target < 0 || target >= cats.length) return;
+  const tmp = cats[idx];
+  cats[idx] = cats[target];
+  cats[target] = tmp;
+  try { await saveBoardCategories(cats, "카테고리 순서가 변경되었습니다."); }
+  catch (err) { showToast(err.message, "error"); }
+}
+
+async function toggleCategoryFlag(idx, field) {
+  const cats = getBoardCategories();
+  if (!cats[idx]) return;
+  cats[idx][field] = !cats[idx][field];
+  try { await saveBoardCategories(cats); }
+  catch (err) { showToast(err.message, "error"); }
+}
+
+async function addNewCategory(e) {
+  e.preventDefault();
+  const name = document.getElementById("newCatName").value.trim();
+  if (!name) return;
+  const cats = getBoardCategories();
+  if (cats.some((c) => c.id === name || c.label === name)) {
+    return showToast("이미 같은 이름의 카테고리가 존재합니다.", "error");
+  }
+  cats.push({
+    id: name,
+    label: name,
+    visible: true,
+    showOnHome: document.getElementById("newCatShowHome").checked,
+    staffOnly: !document.getElementById("newCatMemberWrite").checked,
+    system: false,
+  });
+  try {
+    await saveBoardCategories(cats, `'${name}' 카테고리가 추가되었습니다!`);
+    e.target.reset();
+    document.getElementById("newCatMemberWrite").checked = true;
+    document.getElementById("newCatShowHome").checked = true;
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+async function deleteCategory(idx) {
+  const cats = getBoardCategories();
+  const target = cats[idx];
+  if (!target || target.system) return;
+  if (!confirm(`'${target.label}' 카테고리를 목록에서 삭제할까요? (기존 게시글 데이터는 보존됩니다)`)) return;
+  cats.splice(idx, 1);
+  try { await saveBoardCategories(cats, "카테고리가 삭제되었습니다."); }
+  catch (err) { showToast(err.message, "error"); }
+}
