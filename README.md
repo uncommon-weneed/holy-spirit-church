@@ -47,7 +47,7 @@ git init
 git add .
 git commit -m "성령의교회 공식 홈페이지 v1.0 초기 구성"
 git branch -M main
-git remote add origin https://github.com/본인계정/holy-spirit-church.git
+git remote add origin https://github.com/jhjscope/holy-spirit-church.git
 git push -u origin main
 ```
 
