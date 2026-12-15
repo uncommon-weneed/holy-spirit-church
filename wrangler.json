@@ -1,0 +1,22 @@
+{
+  "name": "holy-spirit-church",
+  "main": "_worker.js",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "holy-spirit-church-db",
+      "database_id": "여기에_D1_데이터베이스_ID를_입력하세요"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "holy-spirit-church-bucket"
+    }
+  ]
+}
