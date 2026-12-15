@@ -38,6 +38,11 @@ const state = {
   adminOfferings: [],
   lastSubmittedOffering: null,
   currentReceiptData: null,
+  introTab: "greet",
+  commPage: 1,
+  heroSlideIdx: 0,
+  heroPlaying: true,
+  heroTimer: null,
 };
 
 const TAB_ORDER = ["home", "about", "worship", "community", "gallery", "chat"];
@@ -45,10 +50,32 @@ const TAB_LABELS = {
   home: "홈",
   about: "교회·예배·헌금",
   worship: "말씀·주보",
-  community: "소식·선교·일정",
-  gallery: "갤러리",
+  community: "소식·나눔",
+  gallery: "행사사진",
   chat: "성도 톡",
 };
+
+const COMM_PAGE_SIZE = 6;
+
+function normalizeBoardCat(cat) {
+  if (cat === "공지") return "공지사항";
+  if (cat === "은혜나눔") return "일반나눔";
+  if (cat === "갤러리") return "행사사진";
+  return cat || "일반나눔";
+}
+
+function isNoticeCat(cat) {
+  return cat === "공지사항" || cat === "공지";
+}
+
+function isCommunityBoardCat(cat) {
+  return ["공지사항", "공지", "자유게시판", "일반나눔", "은혜나눔", "해외선교", "행사사진", "갤러리"].includes(cat);
+}
+
+function matchCommCategory(postCat, filterCat) {
+  if (filterCat === "전체") return isCommunityBoardCat(postCat);
+  return normalizeBoardCat(postCat) === normalizeBoardCat(filterCat);
+}
 
 function getChatClientId() {
   let cid = localStorage.getItem("hs_chat_client_id");
@@ -311,41 +338,72 @@ async function bootstrap() {
 
 function applySettingsToDOM() {
   const s = state.settings;
-  const fullName = s.former_name ? `${s.church_name || "성령의교회"} (${s.former_name})` : (s.church_name || "성령의교회");
+  const churchName = s.church_name || "성령의 교회";
+  const formerName = s.former_name || "구 울산순복음한사랑교회";
+  const fullName = formerName ? `${churchName} (${formerName})` : churchName;
   document.title = `${fullName} · 울산 언양`;
-  document.getElementById("hdrChurchName").textContent = s.church_name || "성령의교회";
-  document.getElementById("hdrChurchSub").textContent = `${s.former_name || "구 순복음한사랑교회"} · 울산 언양`;
-  document.getElementById("heroSlogan").textContent = s.slogan || "";
-  document.getElementById("heroVerse").textContent = s.slogan_verse || "";
-  document.getElementById("weeklyBannerText").textContent = s.weekly_banner || "이번 주 주일 예배 · 매주 주일 오전 11:00";
+  document.getElementById("hdrChurchName").textContent = churchName;
+  document.getElementById("hdrChurchSub").textContent = `${formerName} · 울산 언양`;
+
+  const sloganEl = document.getElementById("heroSlogan");
+  if (sloganEl) sloganEl.innerHTML = esc(s.slogan || "오순절 성령의 강력한 역사,\n말씀이 살아 숨 쉬는 교회").replace(/\n/g, "<br>");
+  const verseEl = document.getElementById("heroVerse");
+  if (verseEl) verseEl.textContent = s.slogan_verse || "";
+
+  const s2Title = document.getElementById("heroSlide2Title");
+  if (s2Title) s2Title.innerHTML = esc(s.slide2_title || "상처받은 영혼을 치유하고\n세상의 빛과 소금이 되는 공동체").replace(/\n/g, "<br>");
+  const s2Sub = document.getElementById("heroSlide2Sub");
+  if (s2Sub) s2Sub.textContent = s.slide2_sub || "기독교대한하나님의성회 소속 · 열방을 품는 건강한 성령 공동체";
+
+  document.getElementById("weeklyBannerText").textContent = s.weekly_banner || "주일 예배 오전 11:00 · 오후 2:00 | 수요 기도회 오후 7:30 · 매일 저녁 기도회 오후 8:00";
 
   const seasonEl = document.getElementById("heroSeasonTag");
-  if (seasonEl) seasonEl.textContent = s.liturgical_season || "울산 언양 · 해외선교 공동체";
+  if (seasonEl) seasonEl.textContent = s.liturgical_season || "기독교대한하나님의성회 · 울산 언양";
 
-  // 히어로 배경 사진 (커스텀 사진 미등록 시 고급 일러스트 기본 이미지 적용)
-  const hero = document.getElementById("heroBanner");
-  if (s.hero_image_key) {
-    hero.classList.add("has-photo");
-    hero.classList.remove("has-default-illust");
-    hero.style.backgroundImage = `url('/api/images/${encodeURIComponent(s.hero_image_key)}')`;
-  } else {
-    hero.classList.add("has-photo", "has-default-illust");
-    hero.style.backgroundImage = "";
+  // 2장 히어로 슬라이더 배경 (커스텀 사진 미등록 시 딥그린×골드 일러스트 기본 적용)
+  const slide1 = document.getElementById("heroSlide1");
+  if (slide1) {
+    if (s.hero_image_key) {
+      slide1.classList.remove("has-default-1");
+      slide1.style.backgroundImage = `url('/api/images/${encodeURIComponent(s.hero_image_key)}')`;
+    } else {
+      slide1.classList.add("has-default-1");
+      slide1.style.backgroundImage = "";
+    }
+  }
+  const slide2 = document.getElementById("heroSlide2");
+  if (slide2) {
+    if (s.hero_image_key_2) {
+      slide2.classList.remove("has-default-2");
+      slide2.style.backgroundImage = `url('/api/images/${encodeURIComponent(s.hero_image_key_2)}')`;
+    } else {
+      slide2.classList.add("has-default-2");
+      slide2.style.backgroundImage = "";
+    }
   }
 
-  // 담임목사 & 비전
+  // 담임목사 & 비전 & 섬기는 사람들
   document.getElementById("aboutChurchHeading").textContent = fullName;
-  document.getElementById("aboutPastorName").textContent = s.pastor_name || "";
+  const pastorLabel = s.pastor_name || "김경희 담임목사";
+  document.getElementById("aboutPastorName").textContent = pastorLabel;
+  const cleanPastor = pastorLabel.replace(/담임목사|목사|\(.*?\)/g, "").trim() || "김경희";
+  const signEl = document.getElementById("aboutPastorSignName");
+  if (signEl) signEl.textContent = cleanPastor.split("").join(" ");
+  const peoplePastorEl = document.getElementById("peoplePastorName");
+  if (peoplePastorEl) peoplePastorEl.textContent = `${cleanPastor} 목사`;
+
   document.getElementById("aboutGreeting").textContent = s.pastor_greeting || "";
   document.getElementById("aboutVision").textContent = s.mission_vision || "";
   const pastorBox = document.getElementById("pastorPhotoBox");
-  if (s.pastor_image_key) {
-    pastorBox.innerHTML = `<img src="/api/images/${encodeURIComponent(s.pastor_image_key)}" alt="교회 대표 사진" />`;
-  } else {
-    pastorBox.innerHTML = `<span style="font-size:38px;">✝</span><span style="font-size:12px; margin-top:6px; opacity:0.85;">교회·목회자 사진</span>`;
+  if (pastorBox) {
+    if (s.pastor_image_key) {
+      pastorBox.innerHTML = `<img src="/api/images/${encodeURIComponent(s.pastor_image_key)}" alt="교회 대표 사진" />`;
+    } else {
+      pastorBox.innerHTML = `<span style="font-size:38px;">✝</span><span style="font-size:12px; margin-top:6px; opacity:0.85;">교회·목회자 사진</span>`;
+    }
   }
 
-  // 예배시간 표
+  // 예배시간 표 + 홈 5개 정규 예배 카드
   let wTimes = [];
   try { wTimes = JSON.parse(s.worship_times || "[]"); } catch (_) {}
   document.getElementById("worshipTableBody").innerHTML = wTimes.map((w) =>
@@ -354,13 +412,15 @@ function applySettingsToDOM() {
 
   const glanceWrap = document.getElementById("homeWorshipGlance");
   if (glanceWrap) {
-    glanceWrap.innerHTML = wTimes.slice(0, 4).map((w) => `
-      <div class="worship-glance-item">
-        <div class="worship-glance-name">${esc(w.name)}</div>
-        <div class="worship-glance-time">${esc(w.time)}</div>
-        <div class="worship-glance-place">${esc(w.place)}</div>
+    glanceWrap.innerHTML = wTimes.slice(0, 5).map((w) => `
+      <div class="schedule-row-card">
+        <div style="min-width:0;">
+          <div class="schedule-row-name">${esc(w.name)}</div>
+          <div class="schedule-row-place">${esc(w.place || "")}</div>
+        </div>
+        <div class="schedule-row-time">${esc(w.time)}</div>
       </div>
-    `).join("") || `<div class="worship-glance-item">관리자 설정에서 예배 시간을 입력해 주세요.</div>`;
+    `).join("") || `<div class="bulletin-empty">관리자 설정에서 예배 시간을 입력해 주세요.</div>`;
   }
 
   // 오시는 길 & 지도 링크
@@ -378,12 +438,74 @@ function applySettingsToDOM() {
   // 온라인 헌금 계좌
   document.getElementById("offBankName").textContent = s.bank_name || "은행명 (관리자 설정에서 입력)";
   document.getElementById("offBankAccount").textContent = s.bank_account || "계좌번호 (관리자 설정에서 입력)";
-  document.getElementById("offBankHolder").textContent = `예금주: ${s.bank_holder || s.church_name || "성령의교회"}`;
+  document.getElementById("offBankHolder").textContent = `예금주: ${s.bank_holder || churchName}`;
   document.getElementById("offGuideText").textContent = s.offering_info || "";
 
   // 푸터
   document.getElementById("footerChurchName").textContent = fullName;
   document.getElementById("footerAddress").textContent = `${addr} · ${s.phone || ""}`;
+}
+
+// ============================================================================
+// [2장 자동 전환 히어로 슬라이더]
+// ============================================================================
+function goHeroSlide(idx) {
+  const total = 2;
+  state.heroSlideIdx = ((idx % total) + total) % total;
+  const track = document.getElementById("heroTrack");
+  if (track) track.style.transform = `translateX(-${state.heroSlideIdx * 100}%)`;
+  document.querySelectorAll(".hero-dot").forEach((d) => {
+    d.classList.toggle("active", Number(d.dataset.slide) === state.heroSlideIdx);
+  });
+}
+
+function stepHeroSlide(delta) {
+  goHeroSlide(state.heroSlideIdx + delta);
+  if (state.heroPlaying) restartHeroTimer();
+}
+
+function toggleHeroPlay() {
+  state.heroPlaying = !state.heroPlaying;
+  const btn = document.getElementById("heroPlayToggle");
+  if (btn) {
+    btn.textContent = state.heroPlaying ? "❚❚" : "▶";
+    btn.setAttribute("aria-label", state.heroPlaying ? "자동재생 일시정지" : "자동재생 시작");
+  }
+  if (state.heroPlaying) restartHeroTimer();
+  else if (state.heroTimer) { clearInterval(state.heroTimer); state.heroTimer = null; }
+}
+
+function restartHeroTimer() {
+  if (state.heroTimer) clearInterval(state.heroTimer);
+  if (!state.heroPlaying) return;
+  state.heroTimer = setInterval(() => {
+    if (state.activeTab === "home" && !document.querySelector(".modal-backdrop.open, .lightbox.open")) {
+      goHeroSlide(state.heroSlideIdx + 1);
+    }
+  }, 5500);
+}
+
+function initHeroSlider() {
+  goHeroSlide(0);
+  restartHeroTimer();
+  const slider = document.getElementById("heroSlider");
+  if (!slider) return;
+  let hsx = 0, hsy = 0, htrack = false;
+  slider.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    hsx = e.touches[0].clientX;
+    hsy = e.touches[0].clientY;
+    htrack = true;
+  }, { passive: true });
+  slider.addEventListener("touchend", (e) => {
+    if (!htrack || !e.changedTouches.length) return;
+    htrack = false;
+    const dx = e.changedTouches[0].clientX - hsx;
+    const dy = e.changedTouches[0].clientY - hsy;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      stepHeroSlide(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
 }
 
 function updateAuthUI() {
@@ -459,6 +581,15 @@ function switchAboutSub(sub) {
   if (sub === "offering") loadMyOfferings();
 }
 
+function switchIntroTab(tab) {
+  state.introTab = tab;
+  document.querySelectorAll("[data-intro-tab]").forEach((b) => b.classList.toggle("active", b.dataset.introTab === tab));
+  ["greet", "people", "history", "vision"].forEach((k) => {
+    const el = document.getElementById(`intro-tab-${k}`);
+    if (el) el.style.display = k === tab ? "block" : "none";
+  });
+}
+
 function initMobileSwipe() {
   const main = document.querySelector(".main-wrap");
   if (!main) return;
@@ -468,7 +599,7 @@ function initMobileSwipe() {
     if (e.touches.length !== 1) return;
     if (document.querySelector(".modal-backdrop.open, .lightbox.open")) return;
     const t = e.target;
-    if (t && t.closest("input, textarea, select, .pill-bar, .chat-quick-bar, .worship-table, .ym-picker, .editor-toolbar")) return;
+    if (t && t.closest("input, textarea, select, .hero-slider, .pill-bar, .inner-sub-tabs, .chat-quick-bar, .worship-table, .ym-picker, .editor-toolbar, iframe")) return;
     sx = e.touches[0].clientX;
     sy = e.touches[0].clientY;
     st = Date.now();
@@ -496,7 +627,7 @@ function initMobileSwipe() {
 // ============================================================================
 // [홈 / 말씀·주보 / 소식·선교 / 갤러리 렌더링]
 // ============================================================================
-function renderArticleCard(p) {
+function renderArticleCard(p, seqNo = null) {
   const ytId = extractYoutubeId(p.youtube_url);
   let thumbHtml = "";
   if (p.images && p.images.length > 0) {
@@ -504,16 +635,20 @@ function renderArticleCard(p) {
   } else if (ytId) {
     thumbHtml = `<img class="article-thumb" src="https://img.youtube.com/vi/${ytId}/hqdefault.jpg" alt="${esc(p.title)}" loading="lazy" />`;
   }
-  const catCls = p.category === "해외선교" ? "cat-pill mission" : (p.is_pinned ? "cat-pill pin" : "cat-pill");
+  const dispCat = normalizeBoardCat(p.category);
+  const catCls = dispCat === "해외선교" ? "cat-pill mission" : (p.is_pinned ? "cat-pill pin" : "cat-pill");
   const dateStr = (p.event_date || p.created_at || "").slice(0, 10);
   const excerpt = stripMd(p.content).slice(0, 110);
   return `
     <article class="article-card" onclick="openPostDetail(${p.id})">
       ${thumbHtml}
       <div class="article-body">
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-          <span class="${catCls}">${p.is_pinned ? "📌 " : ""}${esc(p.category)}</span>
-          ${p.scripture ? `<span style="font-size:12px; color:var(--gold-dark); font-weight:700;">${esc(p.scripture)}</span>` : ""}
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0;">
+            <span class="${catCls}">${p.is_pinned ? "📌 " : ""}${esc(dispCat)}</span>
+            ${p.scripture ? `<span style="font-size:12px; color:var(--gold-dark); font-weight:700;">${esc(p.scripture)}</span>` : ""}
+          </div>
+          ${seqNo !== null ? `<span style="font-size:11px; color:var(--text-muted); font-weight:600;">No.${seqNo}</span>` : ""}
         </div>
         <h3 class="article-title">${esc(p.title)}</h3>
         <p class="card-excerpt">${esc(excerpt || "내용을 클릭해 확인하세요.")}</p>
@@ -535,10 +670,10 @@ function copyNoticeForKakao(postId, ev) {
   if (ev) ev.stopPropagation();
   const p = state.posts.find((x) => x.id === postId);
   if (!p) return;
-  const churchName = state.settings.church_name || "성령의교회";
+  const churchName = state.settings.church_name || "성령의 교회";
   const url = `${location.origin}/?post=${p.id}`;
   const snippet = stripMd(p.content).slice(0, 120);
-  const text = `[${churchName} ${p.category}] ${p.title}
+  const text = `[${churchName} ${normalizeBoardCat(p.category)}] ${p.title}
 
 ${snippet}${snippet.length >= 120 ? "..." : ""}
 
@@ -549,7 +684,7 @@ ${snippet}${snippet.length >= 120 ? "..." : ""}
 function renderHome() {
   // 0. 홈 최상단 주요 공지판 (바로 공지 확인)
   const notices = state.posts
-    .filter((p) => p.category === "공지" || p.is_pinned)
+    .filter((p) => isNoticeCat(p.category) || p.is_pinned)
     .slice(0, 5);
   const noticeBoard = document.getElementById("homeNoticeBoard");
   if (noticeBoard) {
@@ -559,7 +694,7 @@ function renderHome() {
       return `
         <div class="notice-row" onclick="openPostDetail(${p.id})">
           <div class="notice-row-main">
-            <span class="notice-badge ${p.is_pinned ? "pin" : ""}">${p.is_pinned ? "중요" : esc(p.category)}</span>
+            <span class="notice-badge ${p.is_pinned ? "pin" : ""}">${p.is_pinned ? "중요" : esc(normalizeBoardCat(p.category))}</span>
             ${isNew ? `<span class="notice-new-dot">N</span>` : ""}
             <span class="notice-row-title">${esc(p.title)}</span>
           </div>
@@ -568,9 +703,53 @@ function renderHome() {
             <button type="button" class="notice-copy-btn" onclick="copyNoticeForKakao(${p.id}, event)" title="카톡 공유 문구 복사">공유</button>
           </div>
         </div>`;
-    }).join("") || `<div style="padding:14px 6px; font-size:13.5px; color:var(--text-muted);">등록된 공지가 아직 없습니다.</div>`;
+    }).join("") || `<div style="padding:14px 6px; font-size:13.5px; color:var(--text-muted);">등록된 공지사항이 아직 없습니다.</div>`;
   }
 
+  // 1. 이번 주 온라인 주보 영역
+  const bulletins = state.posts.filter((p) => p.category === "주보");
+  const bulWrap = document.getElementById("homeBulletinArea");
+  if (bulWrap) {
+    if (bulletins.length > 0) {
+      const b0 = bulletins[0];
+      const bDate = (b0.event_date || b0.created_at || "").slice(0, 10);
+      if (b0.images && b0.images.length > 0) {
+        const bImgUrls = b0.images.map((k) => `/api/images/${encodeURIComponent(k)}`);
+        bulWrap.innerHTML = `
+          <div class="home-bulletin-img-wrap" onclick="openLightbox(${JSON.stringify(bImgUrls).replace(/"/g, '&quot;')}, 0)">
+            <img src="${bImgUrls[0]}" alt="${esc(b0.title)}" loading="lazy" />
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div style="font-weight:800; font-size:14.5px; color:var(--text);">${esc(b0.title)}</div>
+              <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${esc(bDate)} · 사진 클릭 시 크게 보기</div>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm" onclick="openPostDetail(${b0.id})">주보 상세 →</button>
+          </div>`;
+      } else {
+        bulWrap.innerHTML = `
+          <div style="padding:18px; background:var(--bg); border:1px solid var(--border); border-radius:14px; cursor:pointer;" onclick="openPostDetail(${b0.id})">
+            <span class="cat-pill" style="margin-bottom:8px;">이번 주 주보</span>
+            <h4 style="font-family:var(--font-serif); margin:6px 0 8px; font-size:17px; color:var(--text);">${esc(b0.title)}</h4>
+            <p style="font-size:13.5px; color:var(--text-muted); margin:0 0 12px; line-height:1.65;">${esc(stripMd(b0.content).slice(0, 160))}</p>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--gold-dark); font-weight:700;">
+              <span>${esc(bDate)}</span>
+              <span>전체 주보 읽기 →</span>
+            </div>
+          </div>`;
+      }
+    } else {
+      bulWrap.innerHTML = `
+        <div class="bulletin-empty">
+          <div style="font-size:28px; margin-bottom:8px;">📖</div>
+          <div style="font-weight:700; color:var(--text); margin-bottom:4px;">이번 주 온라인 주보</div>
+          <div style="font-size:13px; margin-bottom:14px;">매주 주일 예배 순서와 교회 소식이 이곳에 올라옵니다.</div>
+          <button type="button" class="btn btn-soft btn-sm" onclick="switchTab('worship','주보')">주보 게시판 보기</button>
+        </div>`;
+    }
+  }
+
+  // 2. 최근 설교 말씀
   const sermons = state.posts.filter((p) => p.category === "설교");
   const featWrap = document.getElementById("homeFeaturedSermon");
   if (sermons.length > 0) {
@@ -582,7 +761,7 @@ function renderHome() {
     featWrap.innerHTML = `
       <div class="featured-sermon" onclick="openPostDetail(${s0.id})">
         <div class="featured-sermon-media">
-          ${thumb ? `<img src="${thumb}" alt="${esc(s0.title)}" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#F6DFA4;font-size:44px;">✝</div>`}
+          ${thumb ? `<img src="${thumb}" alt="${esc(s0.title)}" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#F3E2C3;font-size:44px;background:linear-gradient(135deg,#172D24,#244537);">✝</div>`}
           <div class="play-badge"><div class="play-circle">▶</div></div>
         </div>
         <div class="featured-sermon-body">
@@ -590,17 +769,34 @@ function renderHome() {
           <h3 style="font-family:var(--font-serif); font-size:21px; margin:10px 0 6px; line-height:1.35;">${esc(s0.title)}</h3>
           <p style="font-size:13.5px; color:var(--gold-dark); font-weight:700; margin:0 0 8px;">${esc(s0.scripture || "")} ${s0.event_date ? `· ${esc(s0.event_date)}` : ""}</p>
           <p style="font-size:14px; color:var(--text-muted); margin:0 0 14px;">${esc(stripMd(s0.content).slice(0, 140))}</p>
-          <span style="font-size:13px; font-weight:700; color:var(--navy);">설교 말씀 듣기 & 요약 보기 →</span>
+          <span style="font-size:13px; font-weight:700; color:var(--navy);">설교 말씀 듣기 &amp; 요약 보기 →</span>
         </div>
       </div>`;
   } else {
-    featWrap.innerHTML = "";
+    featWrap.innerHTML = `
+      <div class="featured-sermon" onclick="switchTab('worship','설교')">
+        <div class="featured-sermon-media" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#172D24,#244537);color:#F3E2C3;flex-direction:column;gap:8px;">
+          <span style="font-size:40px;">✝</span>
+          <span style="font-size:12.5px;letter-spacing:0.12em;opacity:0.85;">SUNDAY SERMON</span>
+        </div>
+        <div class="featured-sermon-body">
+          <span class="cat-pill" style="align-self:flex-start;">주일 예배 말씀</span>
+          <h3 style="font-family:var(--font-serif); font-size:20px; margin:10px 0 6px;">주일 오전 11:00 · 말씀이 살아 숨 쉬는 예배</h3>
+          <p style="font-size:14px; color:var(--text-muted); margin:0 0 14px;">관리자 모드에서 설교 영상(유튜브 링크)이나 말씀 요약을 등록하시면 이 자리에 자동 노출됩니다.</p>
+          <span style="font-size:13px; font-weight:700; color:var(--navy);">말씀·주보 게시판 이동 →</span>
+        </div>
+      </div>`;
   }
-  document.getElementById("homeSermonList").innerHTML = sermons.slice(1, 4).map(renderArticleCard).join("");
+  document.getElementById("homeSermonList").innerHTML = sermons.slice(1, 4).map((p) => renderArticleCard(p)).join("");
 
-  const recent = state.posts.filter((p) => ["해외선교", "은혜나눔", "주보", "공지"].includes(p.category)).slice(0, 6);
-  document.getElementById("homeRecentPosts").innerHTML = recent.map(renderArticleCard).join("") || `<div class="card">등록된 소식이 아직 없습니다.</div>`;
+  // 3. 소식과 나눔 · 성도 소통 게시판 (자유게시판·일반나눔·해외선교·행사사진 우선, 부족 시 공지 보완)
+  let recent = state.posts.filter((p) => ["자유게시판", "일반나눔", "은혜나눔", "해외선교", "행사사진", "갤러리"].includes(p.category));
+  if (recent.length < 3) {
+    recent = state.posts.filter((p) => isCommunityBoardCat(p.category));
+  }
+  document.getElementById("homeRecentPosts").innerHTML = recent.slice(0, 6).map((p) => renderArticleCard(p)).join("") || `<div class="card">등록된 소식이 아직 없습니다.</div>`;
 
+  // 4. 중보기도 미리보기
   const prayers = state.prayers.slice(0, 3);
   document.getElementById("homePrayerPreview").innerHTML = prayers.map(renderPrayerCard).join("") ||
     `<div class="card" style="text-align:center; color:var(--text-muted);">첫 번째 중보기도 제목을 나누어 주세요 🙏</div>`;
@@ -620,17 +816,34 @@ function renderWorship() {
     if (q && !(`${p.title} ${p.scripture} ${p.content}`).toLowerCase().includes(q)) return false;
     return true;
   });
-  document.getElementById("worshipList").innerHTML = list.map(renderArticleCard).join("") ||
+  document.getElementById("worshipList").innerHTML = list.map((p) => renderArticleCard(p)).join("") ||
     `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-muted);">검색된 설교나 주보가 없습니다.</div>`;
 }
 
 function filterCommunity(cat) {
   state.commCat = cat;
+  state.commPage = 1;
   document.querySelectorAll("[data-comm-cat]").forEach((b) => b.classList.toggle("active", b.dataset.commCat === cat));
   document.getElementById("commBoardWrap").style.display = (cat === "중보기도" || cat === "일정") ? "none" : "block";
   document.getElementById("commPrayerWrap").style.display = cat === "중보기도" ? "block" : "none";
   document.getElementById("commCalendarWrap").style.display = cat === "일정" ? "block" : "none";
   renderCommunity();
+}
+
+function getFilteredCommPosts() {
+  const q = (document.getElementById("commSearch")?.value || "").trim().toLowerCase();
+  return state.posts.filter((p) => {
+    if (!matchCommCategory(p.category, state.commCat)) return false;
+    if (q && !(`${p.title} ${p.content} ${p.author} ${normalizeBoardCat(p.category)}`).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function goCommPage(page) {
+  state.commPage = Math.max(1, Number(page) || 1);
+  renderCommunity();
+  const wrap = document.getElementById("commBoardWrap");
+  if (wrap) wrap.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderCommunity() {
@@ -643,22 +856,37 @@ function renderCommunity() {
     renderCalendar();
     return;
   }
-  const q = (document.getElementById("commSearch")?.value || "").trim().toLowerCase();
-  const list = state.posts.filter((p) => {
-    if (!["공지", "해외선교", "은혜나눔"].includes(p.category)) return false;
-    if (state.commCat !== "전체" && p.category !== state.commCat) return false;
-    if (q && !(`${p.title} ${p.content} ${p.author}`).toLowerCase().includes(q)) return false;
-    return true;
-  });
-  document.getElementById("commPostList").innerHTML = list.map(renderArticleCard).join("") ||
-    `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-muted);">등록된 글이 없습니다.</div>`;
+  const list = getFilteredCommPosts();
+  const totalPages = Math.max(1, Math.ceil(list.length / COMM_PAGE_SIZE));
+  if (state.commPage > totalPages) state.commPage = totalPages;
+  const startIdx = (state.commPage - 1) * COMM_PAGE_SIZE;
+  const pageItems = list.slice(startIdx, startIdx + COMM_PAGE_SIZE);
+
+  document.getElementById("commPostList").innerHTML = pageItems.map((p, idx) => {
+    const seqNo = list.length - (startIdx + idx);
+    return renderArticleCard(p, seqNo);
+  }).join("") || `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-muted);">등록된 글이 없습니다. 첫 번째 소식을 나누어 보세요!</div>`;
+
+  const pagEl = document.getElementById("commPagination");
+  if (pagEl) {
+    if (totalPages <= 1) {
+      pagEl.innerHTML = "";
+    } else {
+      let pHtml = `<button type="button" class="page-num-btn" ${state.commPage <= 1 ? "disabled" : ""} onclick="goCommPage(${state.commPage - 1})">‹</button>`;
+      for (let i = 1; i <= totalPages; i++) {
+        pHtml += `<button type="button" class="page-num-btn ${i === state.commPage ? "active" : ""}" onclick="goCommPage(${i})">${i}</button>`;
+      }
+      pHtml += `<button type="button" class="page-num-btn" ${state.commPage >= totalPages ? "disabled" : ""} onclick="goCommPage(${state.commPage + 1})">›</button>`;
+      pagEl.innerHTML = pHtml;
+    }
+  }
 }
 
 function renderPrayerCard(pr) {
   const canDel = state.isStaff || (state.currentUser && state.currentUser.id > 0 && pr.author_user_id === state.currentUser.id);
   return `
     <div class="prayer-card ${pr.is_private ? "private" : ""}">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
         <strong>${pr.is_private ? "🔒 " : "🙏 "}${esc(pr.author)} ${pr.is_private ? '<span style="font-size:11px; color:var(--navy);">(목회자 비공개)</span>' : ""}</strong>
         <span style="font-size:12px; color:var(--text-muted);">${esc((pr.created_at || "").slice(0, 16))}</span>
       </div>
@@ -673,7 +901,7 @@ function renderPrayerCard(pr) {
 function renderGallery() {
   const items = [];
   for (const p of state.posts) {
-    if (p.images && p.images.length > 0 && ["갤러리", "해외선교", "공지", "은혜나눔"].includes(p.category)) {
+    if (p.images && p.images.length > 0 && isCommunityBoardCat(p.category)) {
       p.images.forEach((key) => items.push({ key, title: p.title, postId: p.id }));
     }
   }
@@ -681,7 +909,7 @@ function renderGallery() {
     <div class="gallery-item" onclick="openLightbox(${JSON.stringify(items.map(x => '/api/images/' + encodeURIComponent(x.key))).replace(/"/g, '&quot;')}, ${idx})">
       <img src="/api/images/${encodeURIComponent(it.key)}" alt="${esc(it.title)}" loading="lazy" />
       <div class="gallery-caption">${esc(it.title)}</div>
-    </div>`).join("") || `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-muted);">아직 등록된 사진이 없습니다.</div>`;
+    </div>`).join("") || `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-muted);">아직 등록된 행사사진이 없습니다.</div>`;
 }
 
 // ============================================================================
@@ -1038,9 +1266,12 @@ function openEditorModal(defaultCat = null, editPost = null) {
 
   const sel = document.getElementById("edCategory");
   const cats = state.isStaff
-    ? ["공지", "해외선교", "설교", "주보", "은혜나눔", "일정", "갤러리"]
-    : ["은혜나눔"];
+    ? ["공지사항", "자유게시판", "일반나눔", "해외선교", "설교", "주보", "행사사진", "일정"]
+    : ["자유게시판", "일반나눔"];
   sel.innerHTML = cats.map((c) => `<option value="${c}">${c}</option>`).join("");
+  if (!defaultCat && state.activeTab === "community" && state.commCat !== "전체" && state.commCat !== "중보기도") {
+    defaultCat = normalizeBoardCat(state.commCat);
+  }
 
   state.pendingFiles = [];
   state.keepImages = editPost ? [...(editPost.images || [])] : [];
@@ -1049,7 +1280,8 @@ function openEditorModal(defaultCat = null, editPost = null) {
   document.getElementById("editorModalTitle").textContent = editPost ? "✏️ 게시글 수정" : "✍️ 새 글 쓰기";
 
   if (editPost) {
-    sel.value = cats.includes(editPost.category) ? editPost.category : cats[0];
+    const normCat = normalizeBoardCat(editPost.category);
+    sel.value = cats.includes(normCat) ? normCat : cats[0];
     sel.disabled = true;
     document.getElementById("edTitle").value = editPost.title || "";
     document.getElementById("edContent").value = editPost.content || "";
@@ -1077,7 +1309,7 @@ function openEditorModal(defaultCat = null, editPost = null) {
   const pushChk = document.getElementById("edSendPush");
   if (pushWrap && pushChk) {
     pushWrap.style.display = (state.isStaff && !editPost) ? "flex" : "none";
-    pushChk.checked = ["공지", "주보", "설교", "해외선교"].includes(sel.value);
+    pushChk.checked = ["공지사항", "공지", "주보", "설교", "해외선교"].includes(sel.value);
   }
   setEditorPreview(false);
   updateEditorFields();
@@ -1087,7 +1319,7 @@ function openEditorModal(defaultCat = null, editPost = null) {
 }
 
 function openQuickNotice() {
-  openEditorModal("공지", null);
+  openEditorModal("공지사항", null);
   const pin = document.getElementById("edPinned");
   const push = document.getElementById("edSendPush");
   if (pin) pin.checked = true;
@@ -1099,7 +1331,7 @@ function updateEditorFields() {
   const cat = document.getElementById("edCategory").value;
   const pushChk = document.getElementById("edSendPush");
   if (pushChk && !document.getElementById("edPostId").value) {
-    pushChk.checked = ["공지", "주보", "설교", "해외선교"].includes(cat);
+    pushChk.checked = ["공지사항", "공지", "주보", "설교", "해외선교"].includes(cat);
   }
   document.getElementById("edSermonFields").style.display = cat === "설교" ? "block" : "none";
   document.getElementById("edDateFields").style.display = ["일정", "설교", "주보", "해외선교"].includes(cat) ? "block" : "none";
@@ -1188,7 +1420,7 @@ async function submitPost(e) {
     fd.append("event_date", document.getElementById("edDate").value);
     fd.append("event_end_date", document.getElementById("edEndDate").value);
     fd.append("is_pinned", document.getElementById("edPinned").checked ? "1" : "0");
-  if (!postId && document.getElementById("edSendPush")) {
+  if (!editId && document.getElementById("edSendPush")) {
     fd.append("send_push", document.getElementById("edSendPush").checked ? "1" : "0");
   }
     state.pendingFiles.forEach((p) => fd.append("images", p.file));
@@ -1218,7 +1450,7 @@ async function openPostDetail(postId) {
   // 조회수 비동기 증가
   fetch("/api/posts/view", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: postId }) }).catch(() => {});
 
-  document.getElementById("detCatPill").textContent = post.category;
+  document.getElementById("detCatPill").textContent = normalizeBoardCat(post.category);
   document.getElementById("detMetaSmall").textContent = `${(post.event_date || post.created_at || "").slice(0, 10)} · 읽는 시간 약 ${estimateReadMin(post.content)}분`;
   document.getElementById("detTitle").textContent = post.title;
   document.getElementById("detSubInfo").innerHTML = `
@@ -1243,8 +1475,38 @@ async function openPostDetail(postId) {
   document.getElementById("btnDetDelete").style.display = canModify ? "inline-flex" : "none";
   document.getElementById("cmtAuthor").style.display = state.currentUser ? "none" : "block";
 
+  updateDetailPrevNext(postId);
   openModal("detailModal");
   await loadComments(postId);
+}
+
+function getDetailContextList(postId) {
+  const cur = state.posts.find((p) => p.id === postId);
+  if (!cur) return state.posts;
+  if (["설교", "주보"].includes(cur.category)) {
+    return state.posts.filter((p) => p.category === cur.category);
+  }
+  if (state.activeTab === "community" && state.commCat !== "전체" && state.commCat !== "중보기도" && state.commCat !== "일정") {
+    return state.posts.filter((p) => matchCommCategory(p.category, state.commCat));
+  }
+  return state.posts.filter((p) => isCommunityBoardCat(p.category));
+}
+
+function updateDetailPrevNext(postId) {
+  const prevBtn = document.getElementById("btnDetPrev");
+  const nextBtn = document.getElementById("btnDetNext");
+  if (!prevBtn || !nextBtn) return;
+  const list = getDetailContextList(postId);
+  const idx = list.findIndex((p) => p.id === postId);
+  prevBtn.disabled = idx <= 0;
+  nextBtn.disabled = idx < 0 || idx >= list.length - 1;
+}
+
+function stepDetailPost(delta) {
+  const list = getDetailContextList(state.currentPostId);
+  const idx = list.findIndex((p) => p.id === state.currentPostId);
+  const target = list[idx + delta];
+  if (target) openPostDetail(target.id);
 }
 
 async function loadComments(postId) {
@@ -2035,6 +2297,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (dm) dm.innerHTML = ICON_SUN_SVG;
   }
   initBrowserCompat();
+  initHeroSlider();
   initMobileSwipe();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});

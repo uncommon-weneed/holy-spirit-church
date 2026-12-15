@@ -83,34 +83,38 @@ async function verifyPasswordHash(password, stored) {
 // [1. D1 자동 초기화 및 기본 교회 설정 시드]
 // ============================================================================
 const DEFAULT_SETTINGS = {
-  church_name: "성령의교회",
-  former_name: "구 순복음한사랑교회",
-  slogan: "성령의 능력으로 열방을 품는 해외선교 공동체",
+  church_name: "성령의 교회",
+  former_name: "구 울산순복음한사랑교회",
+  slogan: "오순절 성령의 강력한 역사,\n말씀이 살아 숨 쉬는 교회",
   slogan_verse: "오직 성령이 너희에게 임하시면 너희가 권능을 받고 땅 끝까지 이르러 내 증인이 되리라 (행 1:8)",
-  pastor_name: "담임목사 (관리자 설정에서 입력)",
-  pastor_greeting: "성령의교회(구 순복음한사랑교회) 홈페이지를 찾아주신 모든 분들을 주님의 이름으로 축복하며 환영합니다.\n\n우리 교회는 울산 언양에 자리 잡은 작지만 건강한 공동체로, 성령의 인도하심 따라 국내외 해외선교 사역에 마음을 모아 헌신하고 있습니다.\n\n말씀과 기도로 회복되고, 열방을 향한 하나님의 사랑에 함께 동참하는 은혜의 자리에 여러분을 초대합니다.",
-  mission_vision: "1. 성령 충만한 예배와 말씀 회복\n2. 열방과 해외선교지(선교사님·현지 교회)를 위한 중보와 후원\n3. 작지만 가족처럼 서로 돌보고 섬기는 따뜻한 공동체",
-  address: "울산광역시 울주군 언양읍 (관리자 설정에서 상세 주소 입력)",
-  parking_info: "교회 앞 및 인근 공영주차장 이용 가능 (상세 안내는 관리자 설정에서 수정)",
-  phone: "052-000-0000 (관리자 설정에서 입력)",
+  slide2_title: "상처받은 영혼을 치유하고\n세상의 빛과 소금이 되는 공동체",
+  slide2_sub: "기독교대한하나님의성회 소속 · 열방을 품는 건강한 성령 공동체",
+  pastor_name: "김경희 담임목사",
+  pastor_greeting: "할렐루야! 주님의 이름으로 사랑하고 축복합니다.\n\n언양 땅에 세워진 성령의 교회(구 울산순복음한사랑교회)는 오순절 성령의 강력한 역사와 말씀이 살아 숨 쉬는 생명 공동체입니다.\n\n예수 그리스도의 십자가 사랑으로 상처받은 영혼을 치유하고, 성령 충만함을 입어 세상의 빛과 소금의 역할을 다하며, 열방을 향한 해외선교 사역에 마음을 모아 헌신하는 건강한 교회로 나아가고자 합니다.\n\n이곳에서 참된 평안을 누리며, 하나님이 예비하신 놀라운 축복을 함께 나누시길 간절히 기도합니다.",
+  mission_vision: "1. 성령 충만한 예배와 말씀 양육을 통해 영적 군사를 세우는 교회\n2. 열방과 해외선교지(선교사님·현지 교회)를 위한 중보와 후원\n3. 다음 세대와 지역 사회를 품고 이웃 사랑을 실천하는 따뜻한 공동체",
+  address: "울산광역시 울주군 언양읍",
+  parking_info: "교회 내 전용 주차장 및 인근 공영 주차장 이용 가능",
+  phone: "052-000-0000",
   worship_times: JSON.stringify([
-    { name: "주일 예배", time: "매주 주일 오전 11:00", place: "본당" },
-    { name: "수요 예배", time: "매주 수요일 오후 7:30", place: "본당" },
-    { name: "금요 기도회", time: "매주 금요일 오후 8:00", place: "본당 (해외선교 중보기도)" },
-    { name: "새벽 기도회", time: "화~토 오전 5:30", place: "본당" }
+    { name: "주일 예배", time: "주일 오전 11:00", place: "본당 대예배실" },
+    { name: "주일 오후 예배", time: "주일 오후 2:00", place: "본당 대예배실" },
+    { name: "수요 기도회", time: "수요일 오후 7:30", place: "비전홀" },
+    { name: "매일 저녁 기도회", time: "매일 오후 8:00", place: "소예배실" },
+    { name: "새벽 기도회", time: "매일 오전 5:00", place: "소예배실" }
   ]),
   bank_name: "은행명 (관리자 설정에서 입력)",
   bank_account: "계좌번호 (관리자 설정에서 입력)",
   bank_holder: "성령의교회",
   offering_info: "입금자란에 성함과 헌금종류를 함께 기재해 주세요. (예: 홍길동십일, 홍길동선교, 홍길동감사)",
   youtube_channel_url: "",
-  weekly_banner: "이번 주 주일 예배 · 매주 주일 오전 11:00 | 열방을 품는 해외선교 중보기도",
+  weekly_banner: "주일 예배 오전 11:00 · 오후 2:00 | 수요 기도회 오후 7:30 · 매일 저녁 기도회 오후 8:00",
   hero_image_key: "",
+  hero_image_key_2: "",
   pastor_image_key: "",
   church_reg_no: "",
   church_denomination: "기독교대한하나님의성회",
-  liturgical_season: "울산 언양 · 해외선교 공동체",
-  allow_guest_grace_post: "false", // true면 비회원도 은혜나눔 작성 가능, false면 승인된 회원만 작성
+  liturgical_season: "기독교대한하나님의성회 · 울산 언양",
+  allow_guest_grace_post: "false", // true면 비회원도 일반나눔/자유게시판 작성 가능, false면 승인된 회원만 작성
 };
 
 async function initDatabase(env) {
@@ -246,7 +250,7 @@ async function initDatabase(env) {
   }
   if (seedStmts.length > 0) await env.DB.batch(seedStmts);
 
-  // 첫 방문 시 환영 공지 및 선교 샘플 시드 (글이 0개일 때만)
+  // 첫 방문 시 환영 공지·게시판·주보·설교 초기 시드 (글이 0개일 때만)
   const postCnt = await env.DB.prepare("SELECT COUNT(*) AS c FROM church_posts").first();
   if (!postCnt || Number(postCnt.c) === 0) {
     const now = getKstTimestamp();
@@ -254,9 +258,19 @@ async function initDatabase(env) {
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO church_posts (category, title, content, author, event_date, is_pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)`)
         .bind(
-          "공지",
-          "성령의교회(구 순복음한사랑교회) 새 홈페이지가 열렸습니다",
-          "울산 언양 성령의교회 공식 홈페이지 및 커뮤니티에 오신 것을 환영합니다.\n\n예배 안내, 주일 설교 말씀, 매주 주보, 해외선교 소식, 중보기도 나눔을 스마트폰과 PC 어디서나 편리하게 보실 수 있습니다.\n\n성도님들은 우측 상단 [로그인 / 회원가입]에서 가입 신청을 해 주시면 관리자 승인 후 은혜나눔 글쓰기와 댓글, 비공개 기도요청을 이용하실 수 있습니다.",
+          "공지사항",
+          "성령의 교회(구 울산순복음한사랑교회) 새 홈페이지가 열렸습니다",
+          "할렐루야! 울산 언양 성령의 교회 공식 홈페이지 및 모바일 커뮤니티에 오신 것을 환영합니다.\n\n## 주요 이용 안내\n- 매주 주일 예배(오전 11:00 / 오후 2:00), 수요 기도회(오후 7:30), 매일 저녁·새벽 기도회 안내를 확인하실 수 있습니다.\n- 온라인 주보, 설교 말씀, 공지사항, 해외선교 소식을 스마트폰 앱처럼 편리하게 받아보실 수 있습니다.\n- 우측 상단 [로그인 / 가입]에서 회원가입을 신청하시면 관리자 승인 후 **자유게시판**과 **일반나눔**에서 성도들과 자유롭게 소통하실 수 있습니다.",
+          "김경희 담임목사",
+          today,
+          now,
+          now
+        ),
+      env.DB.prepare(`INSERT INTO church_posts (category, title, content, author, event_date, is_pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`)
+        .bind(
+          "자유게시판",
+          "성도님들과 따뜻한 인사와 은혜를 나누는 자유게시판입니다",
+          "성령의 교회 성도님들, 반갑습니다!\n\n이곳 자유게시판과 일반나눔 게시판은 성도님들께서 주일 예배 은혜, 일상 감사, 소그룹 소식, 기도 부탁을 편하게 나누실 수 있는 소통 공간입니다.\n\n우측 상단 로그인 후 글쓰기 버튼을 눌러 첫 인사를 남겨 보세요.",
           "관리자",
           today,
           now,
@@ -265,8 +279,18 @@ async function initDatabase(env) {
       env.DB.prepare(`INSERT INTO church_posts (category, title, content, author, event_date, is_pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`)
         .bind(
           "해외선교",
-          "해외선교 사역 및 중보기도 안내",
-          "성령의교회는 열방을 향한 하나님의 마음을 품고 해외선교 사역에 집중하고 있습니다.\n\n선교지 소식과 기도제목, 사역 사진들이 이 게시판과 갤러리에 지속적으로 올라올 예정입니다. 선교사님들과 현지 교회를 위해 매일 함께 기도해 주세요.",
+          "열방을 품는 해외선교 사역 및 중보기도 안내",
+          "성령의 교회는 땅 끝까지 증인이 되라는 주님의 지상명령을 품고 해외선교 사역에 마음을 모으고 있습니다.\n\n선교지 소식과 현지 교회 기도제목, 사역 사진들이 이 게시판과 행사사진 갤러리에 지속적으로 올라올 예정입니다. 선교사님들과 현지 성도들을 위해 매일 함께 기도해 주세요.",
+          "해외선교팀",
+          today,
+          now,
+          now
+        ),
+      env.DB.prepare(`INSERT INTO church_posts (category, title, content, author, event_date, is_pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`)
+        .bind(
+          "주보",
+          "이번 주 주일 예배 주보 안내",
+          "## 주일 예배 안내\n- 주일 예배: 주일 오전 11:00 (본당 대예배실)\n- 주일 오후 예배: 주일 오후 2:00 (본당 대예배실)\n- 수요 기도회: 수요일 오후 7:30 (비전홀)\n- 매일 저녁 기도회: 매일 오후 8:00 (소예배실)\n- 새벽 기도회: 매일 오전 5:00 (소예배실)\n\n관리자 로그인 후 주보 이미지를 첨부하시면 홈 화면 '이번 주 온라인 주보' 카드에 즉시 크게 표시됩니다.",
           "관리자",
           today,
           now,
@@ -275,9 +299,9 @@ async function initDatabase(env) {
       env.DB.prepare(`INSERT INTO church_posts (category, title, content, author, event_date, scripture, is_pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`)
         .bind(
           "설교",
-          "오직 성령이 너희에게 임하시면 (예시 설교)",
-          "관리자 로그인 후 유튜브 설교 링크를 붙여넣으시면 썸네일과 영상 플레이어가 자동으로 표시됩니다. 이 예시 글은 관리자 화면에서 수정하거나 삭제하실 수 있습니다.",
-          "담임목사",
+          "오직 성령이 너희에게 임하시면",
+          "> 오직 성령이 너희에게 임하시면 너희가 권능을 받고 예루살렘과 온 유대와 사마리아와 땅 끝까지 이르러 내 증인이 되리라 (사도행전 1:8)\n\n관리자 로그인 후 유튜브 설교 링크를 붙여넣으시면 썸네일과 영상 플레이어가 자동으로 표시됩니다. 이 예시 글은 관리자 화면에서 언제든 수정하거나 삭제하실 수 있습니다.",
+          "김경희 담임목사",
           today,
           "사도행전 1:8",
           now,
@@ -659,7 +683,7 @@ export default {
           if (!isAdmin) return jsonResponse({ error: "관리자 권한이 필요합니다." }, 403);
           const fd = await request.formData();
           const slot = String(fd.get("slot") || "");
-          if (!["hero_image_key", "pastor_image_key"].includes(slot)) {
+          if (!["hero_image_key", "hero_image_key_2", "pastor_image_key"].includes(slot)) {
             return jsonResponse({ error: "올바르지 않은 이미지 슬롯입니다." }, 400);
           }
           const clear = fd.get("clear") === "1";
@@ -700,15 +724,15 @@ export default {
 
           if (!title) return jsonResponse({ error: "제목을 입력해 주세요." }, 400);
 
-          const staffOnlyCats = new Set(["공지", "주보", "설교", "해외선교", "일정", "갤러리"]);
+          const staffOnlyCats = new Set(["공지사항", "공지", "주보", "설교", "해외선교", "일정", "행사사진", "갤러리"]);
           if (staffOnlyCats.has(category) && !isStaff) {
-            return jsonResponse({ error: "이 카테고리는 관리자 또는 교역자만 작성할 수 있습니다." }, 403);
+            return jsonResponse({ error: "이 게시판은 관리자 또는 교역자만 작성할 수 있습니다." }, 403);
           }
 
-          if (category === "은혜나눔" && !user) {
+          if (["자유게시판", "일반나눔", "은혜나눔"].includes(category) && !user) {
             const allowGuestRow = await env.DB.prepare("SELECT value FROM church_settings WHERE key = 'allow_guest_grace_post'").first().catch(() => null);
             if (allowGuestRow?.value !== "true") {
-              return jsonResponse({ error: "은혜나눔 글쓰기는 승인된 회원 로그인 후 이용하실 수 있습니다." }, 403);
+              return jsonResponse({ error: "성도 소통 게시판 글쓰기는 승인된 회원 로그인 후 이용하실 수 있습니다." }, 403);
             }
           }
 
@@ -740,7 +764,7 @@ export default {
 
           const newPostId = res.meta?.last_row_id;
           const sendPushRaw = fd.get("send_push");
-          const shouldPush = sendPushRaw === "1" || (sendPushRaw === null && ["공지", "주보", "설교", "해외선교"].includes(category));
+          const shouldPush = sendPushRaw === "1" || (sendPushRaw === null && ["공지사항", "공지", "주보", "설교", "해외선교"].includes(category));
           if (isStaff && shouldPush) {
             const cleanBody = content.replace(/[#*>`_-]/g, "").trim().slice(0, 80);
             sendWebPushToRole(env, ctx, "all", {

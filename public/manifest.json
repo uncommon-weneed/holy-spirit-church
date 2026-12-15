@@ -1,11 +1,11 @@
 {
-  "name": "성령의교회 (구 순복음한사랑교회)",
-  "short_name": "성령의교회",
+  "name": "성령의 교회 (구 울산순복음한사랑교회)",
+  "short_name": "성령의 교회",
   "description": "울산 언양 성령의교회 · 해외선교와 성령 충만한 예배 공동체",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAF8F5",
-  "theme_color": "#1B365D",
+  "background_color": "#FAF9F6",
+  "theme_color": "#172D24",
   "icons": [
     {
       "src": "/icon-192.png?v=1.0",

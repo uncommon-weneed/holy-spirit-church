@@ -1,16 +1,17 @@
 /**
- * 성령의교회 (구 순복음한사랑교회) - Service Worker v2.0
+ * 성령의교회 (구 순복음한사랑교회) - Service Worker v3.0
  */
-const SW_CACHE_NAME = "hsc-static-v2.0";
+const SW_CACHE_NAME = "hsc-static-v3.0";
 const IMAGE_CACHE_NAME = "hsc-images-v1";
 const STATIC_ASSETS = [
   "/manifest.json",
-  "/app.css?v=2.0",
-  "/app.js?v=2.0",
+  "/app.css?v=3.0",
+  "/app.js?v=3.0",
   "/icon-192.png?v=1.0",
   "/icon-512.png?v=1.0",
   "/badge-cross.png?v=1.0",
-  "/hero-default.jpg?v=2.0"
+  "/hero-default.jpg?v=3.0",
+  "/hero-slide-2.jpg?v=3.0"
 ];
 
 self.addEventListener("install", (event) => {
